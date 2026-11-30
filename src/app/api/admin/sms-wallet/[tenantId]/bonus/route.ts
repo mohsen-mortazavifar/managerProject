@@ -31,7 +31,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "مبلغ یا شناسه یکتای عملیات معتبر نیست." }, { status: 400 });
   }
 
-  const idempotencyKey = \`sms-bonus:\${tenantId}:\${clientKey}\`;
+  const idempotencyKey = `sms-bonus:\${tenantId}:\${clientKey}`;
   const pool = await getSqlPool();
   const transaction = new sql.Transaction(pool);
   await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
@@ -50,24 +50,24 @@ export async function POST(request: Request, context: RouteContext) {
 
     const wallet = await new sql.Request(transaction)
       .input("tenantId", sql.BigInt, tenantId)
-      .query(\`
+      .query(`
         IF NOT EXISTS (SELECT 1 FROM dbo.SmsWallets WITH (UPDLOCK, HOLDLOCK) WHERE TenantId=@tenantId)
           INSERT dbo.SmsWallets(TenantId) VALUES(@tenantId);
         SELECT SmsWalletId FROM dbo.SmsWallets WHERE TenantId=@tenantId;
-      \`);
+      `);
     const walletId = wallet.recordset[0]?.SmsWalletId;
     if (!walletId) throw new Error("SMS wallet could not be initialized.");
 
     await new sql.Request(transaction)
       .input("walletId", sql.BigInt, walletId)
       .input("amount", sql.BigInt, amount)
-      .query(\`
+      .query(`
         UPDATE dbo.SmsWallets
         SET BonusBalanceToman = BonusBalanceToman + @amount,
             UpdatedAt = SYSUTCDATETIME()
         WHERE SmsWalletId = @walletId;
         IF @@ROWCOUNT <> 1 THROW 51211, 'SMS wallet was not found.', 1;
-      \`);
+      `);
 
     const inserted = await new sql.Request(transaction)
       .input("walletId", sql.BigInt, walletId)
@@ -76,7 +76,7 @@ export async function POST(request: Request, context: RouteContext) {
       .input("idempotencyKey", sql.NVarChar(200), idempotencyKey)
       .input("description", sql.NVarChar(500), description || null)
       .input("actorId", sql.BigInt, auth.user.userId)
-      .query(\`
+      .query(`
         INSERT dbo.SmsWalletTransactions
           (SmsWalletId, TenantId, TransactionType, BonusBalanceDeltaToman,
            AmountToman, IdempotencyKey, Description, CreatedByUserId)
@@ -84,7 +84,7 @@ export async function POST(request: Request, context: RouteContext) {
         VALUES
           (@walletId, @tenantId, N'Bonus', @amount, @amount,
            @idempotencyKey, @description, @actorId);
-      \`);
+      `);
     await transaction.commit();
     return NextResponse.json({
       success: true,
