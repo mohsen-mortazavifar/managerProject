@@ -12,6 +12,7 @@ type ReviewSms = {
   ProviderCode: string | null;
   ProviderMessageId: string | null;
   SubmissionState: number;
+  DeliveryState: number;
   WalletState: number;
   TenantChargeToman: number | string | null;
   WalletLastError: string | null;
@@ -57,7 +58,7 @@ export default function SmsReconciliationPage() {
       <header className="tenant-topbar sms-reconciliation-topbar">
         <div className="tenant-brand sms-reconciliation-brand">
           <span className="sms-reconciliation-mark">RM</span>
-          <div><h1>وضعیت ارسال‌های نیازمند بررسی</h1><p>نمایش موارد مبهم؛ بررسی و تسویه عادی توسط Worker انجام می‌شود</p></div>
+          <div><h1>وضعیت ارسال‌های نیازمند بررسی</h1><p>نتیجه ارسال و تحویل؛ تسویه خودکار توسط Worker انجام می‌شود</p></div>
         </div>
         <div className="sms-admin-actions">
           <button onClick={() => router.push("/admin/sms-wallet")} className="tenant-back"><ArrowRight size={15} /> کیف پول پیامک</button>
@@ -67,7 +68,7 @@ export default function SmsReconciliationPage() {
 
       <div className="sms-reconciliation-warning" role="note">
         <ShieldAlert size={18} />
-        <span>این صفحه فقط برای نظارت است و هیچ عملیات دستی روی وضعیت ارسال یا اعتبار انجام نمی‌دهد. پیامک‌هایی که پاسخ اولیه سرویس‌دهنده برای آن‌ها نامشخص مانده، تا زمان دریافت مدرک قطعی در وضعیت بررسی باقی می‌مانند؛ ارسال مجدد یا آزادسازی خودکار اعتبار در این وضعیت ایمن نیست.</span>
+        <span>این صفحه فقط برای نظارت است و هیچ عملیات دستی روی وضعیت ارسال یا اعتبار انجام نمی‌دهد. هزینه فقط پس از تأیید تحویل توسط سرویس‌دهنده کسر می‌شود؛ پیامک ردشده یا تحویل‌نشده قطعی، اعتبارش آزاد می‌شود. در وضعیت مبهم، رزرو اعتبار حفظ می‌شود و ارسال مجدد انجام نمی‌گیرد.</span>
       </div>
       {error && <p role="alert" className="tenant-error">{error}</p>}
 
@@ -78,7 +79,7 @@ export default function SmsReconciliationPage() {
           return <article key={key} className="sms-review-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><bdi dir="ltr" className="text-sm font-bold">SMS #{key}</bdi><p className="mt-1 text-xs text-slate-500">Tenant: {row.TenantId} · {row.ProviderCode || "Provider نامشخص"}</p></div>
-              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">پاسخ ارسال نامشخص</span>
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">وضعیت ارسال / تحویل نامشخص</span>
             </div>
             <div className="sms-review-meta">
               <p>موبایل: <bdi dir="ltr">{row.Mobile}</bdi></p>
