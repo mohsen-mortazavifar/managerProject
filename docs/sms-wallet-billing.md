@@ -42,3 +42,17 @@ System-admin APIs:
 - POST /api/admin/sms-wallet/{tenantId}/bonus
 
 The initial manual top-up flow records amount and bank tracking number. Receipt-file upload is not part of this first implementation yet.
+
+## SQL permissions for TaskFlow Worker
+
+The SQL principal configured in TaskFlow Worker's TenantRegistry:ConnectionString must already be able to read dbo.TenantDatabases. Grant only the additional billing permissions it needs in Repair_Master (replace the principal name):
+
+```sql
+GRANT SELECT ON dbo.SmsPricingProfiles TO [TaskFlowWorkerUser];
+GRANT SELECT ON dbo.SmsBaseTariffs TO [TaskFlowWorkerUser];
+GRANT SELECT ON dbo.SmsTenantTariffs TO [TaskFlowWorkerUser];
+GRANT EXECUTE ON dbo.usp_SmsWallet_Reserve TO [TaskFlowWorkerUser];
+GRANT EXECUTE ON dbo.usp_SmsWallet_FinalizeReservation TO [TaskFlowWorkerUser];
+```
+
+Do not grant the Worker direct UPDATE/INSERT/DELETE permissions on wallet tables. Wallet balance changes must go through the atomic stored procedures.
