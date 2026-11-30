@@ -35,13 +35,6 @@ export async function GET(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "به اطلاعات مالی این تعمیرگاه دسترسی ندارید." }, { status: 403 });
     }
 
-    await pool.request()
-      .input("tenantId", sql.BigInt, tenantId)
-      .query(`
-        IF NOT EXISTS (SELECT 1 FROM dbo.SmsWallets WHERE TenantId = @tenantId)
-          INSERT dbo.SmsWallets(TenantId) VALUES(@tenantId);
-      `);
-
     const [wallet, transactions, topups] = await Promise.all([
       pool.request().input("tenantId", sql.BigInt, tenantId).query(`
         SELECT CONVERT(VARCHAR(30), SmsWalletId) AS SmsWalletId,
@@ -73,8 +66,11 @@ export async function GET(request: Request, context: RouteContext) {
       `),
     ]);
 
-    const row = wallet.recordset[0];
-    if (!row) throw new Error("SMS wallet could not be initialized.");
+    const row = wallet.recordset[0] ?? {
+      PaidBalanceToman: "0", BonusBalanceToman: "0",
+      PaidReservedToman: "0", BonusReservedToman: "0",
+      IsEnabled: true, UpdatedAt: null,
+    };
     return NextResponse.json({
       wallet: {
         paidBalanceToman: String(row.PaidBalanceToman),
