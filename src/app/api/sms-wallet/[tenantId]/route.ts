@@ -31,8 +31,8 @@ export async function GET(request: Request, context: RouteContext) {
         WHERE tu.UserId = @userId AND tu.TenantId = @tenantId
           AND tu.IsActive = 1 AND t.DeletedAt IS NULL AND t.Status = N'Active';
       `);
-    if (!membership.recordset[0]) {
-      return NextResponse.json({ error: "به اطلاعات مالی این تعمیرگاه دسترسی ندارید." }, { status: 403 });
+    if (!membership.recordset[0]?.IsOwner) {
+      return NextResponse.json({ error: "مشاهده و مدیریت کیف پول فقط برای مالک تعمیرگاه مجاز است." }, { status: 403 });
     }
 
     const [wallet, transactions, topups] = await Promise.all([
