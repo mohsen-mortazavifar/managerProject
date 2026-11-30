@@ -25,6 +25,7 @@ BEGIN
         CreatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_SmsWallets_CreatedAt DEFAULT(SYSUTCDATETIME()),
         UpdatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_SmsWallets_UpdatedAt DEFAULT(SYSUTCDATETIME()),
         CONSTRAINT UQ_SmsWallets_Tenant UNIQUE(TenantId),
+        CONSTRAINT UQ_SmsWallets_Id_Tenant UNIQUE(SmsWalletId, TenantId),
         CONSTRAINT FK_SmsWallets_Tenant FOREIGN KEY(TenantId) REFERENCES dbo.Tenants(TenantId),
         CONSTRAINT CK_SmsWallets_NonNegative CHECK
         (
@@ -55,7 +56,7 @@ BEGIN
         Description NVARCHAR(500) NULL,
         CreatedByUserId BIGINT NULL,
         CreatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_SmsWalletTransactions_CreatedAt DEFAULT(SYSUTCDATETIME()),
-        CONSTRAINT FK_SmsWalletTransactions_Wallet FOREIGN KEY(SmsWalletId) REFERENCES dbo.SmsWallets(SmsWalletId),
+        CONSTRAINT FK_SmsWalletTransactions_WalletTenant FOREIGN KEY(SmsWalletId, TenantId) REFERENCES dbo.SmsWallets(SmsWalletId, TenantId),
         CONSTRAINT UQ_SmsWalletTransactions_Idempotency UNIQUE(IdempotencyKey),
         CONSTRAINT CK_SmsWalletTransactions_Type CHECK
         (
@@ -99,7 +100,7 @@ BEGIN
         CreatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_SmsTopUpRequests_CreatedAt DEFAULT(SYSUTCDATETIME()),
         UpdatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_SmsTopUpRequests_UpdatedAt DEFAULT(SYSUTCDATETIME()),
         RowVersion ROWVERSION NOT NULL,
-        CONSTRAINT FK_SmsTopUpRequests_Wallet FOREIGN KEY(SmsWalletId) REFERENCES dbo.SmsWallets(SmsWalletId),
+        CONSTRAINT FK_SmsTopUpRequests_WalletTenant FOREIGN KEY(SmsWalletId, TenantId) REFERENCES dbo.SmsWallets(SmsWalletId, TenantId),
         CONSTRAINT FK_SmsTopUpRequests_Transaction FOREIGN KEY(WalletTransactionId) REFERENCES dbo.SmsWalletTransactions(SmsWalletTransactionId),
         CONSTRAINT CK_SmsTopUpRequests_Amount CHECK(AmountToman > 0),
         CONSTRAINT CK_SmsTopUpRequests_Status CHECK(Status IN(N'Pending',N'Approved',N'Rejected',N'Cancelled'))
