@@ -39,7 +39,8 @@ export async function PATCH(request: Request, context: RouteContext) {
         SELECT CONVERT(VARCHAR(30), SmsTopUpRequestId) AS SmsTopUpRequestId,
                CONVERT(VARCHAR(30), SmsWalletId) AS SmsWalletId,
                CONVERT(VARCHAR(30), TenantId) AS TenantId,
-               CONVERT(VARCHAR(30), AmountToman) AS AmountToman, Status
+               CONVERT(VARCHAR(30), AmountToman) AS AmountToman, Status,
+               CONVERT(VARCHAR(30), WalletTransactionId) AS WalletTransactionId
         FROM dbo.SmsTopUpRequests WITH (UPDLOCK, HOLDLOCK)
         WHERE SmsTopUpRequestId = @requestId;
       `);
@@ -49,8 +50,17 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "درخواست شارژ پیدا نشد." }, { status: 404 });
     }
     if (row.Status !== "Pending") {
+      if (row.Status === decision) {
+        await transaction.commit();
+        return NextResponse.json({
+          requestId,
+          status: decision,
+          walletTransactionId: row.WalletTransactionId == null ? null : String(row.WalletTransactionId),
+          duplicate: true,
+        }, { headers: { "Cache-Control": "no-store" } });
+      }
       await transaction.rollback();
-      return NextResponse.json({ error: "این درخواست قبلاً تعیین تکلیف شده است." }, { status: 409 });
+      return NextResponse.json({ error: "این درخواست با تصمیم دیگری قبلاً تعیین تکلیف شده است." }, { status: 409 });
     }
 
     let walletTransactionId: string | null = null;
