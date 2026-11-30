@@ -21,8 +21,9 @@ export async function GET(request: Request) {
       .input("status", sql.NVarChar(20), status)
       .query(\`
         SELECT TOP (200)
-          r.SmsTopUpRequestId, r.TenantId, t.Name AS TenantName, t.Code AS TenantCode,
-          r.AmountToman, r.TrackingNumber, r.ReceiptFileKey, r.Status,
+          CONVERT(VARCHAR(30), r.SmsTopUpRequestId) AS SmsTopUpRequestId,
+          CONVERT(VARCHAR(30), r.TenantId) AS TenantId, t.Name AS TenantName, t.Code AS TenantCode,
+          CONVERT(VARCHAR(30), r.AmountToman) AS AmountToman, r.TrackingNumber, r.ReceiptFileKey, r.Status,
           r.TenantDescription, r.AdminDescription, r.CreatedAt, r.DecidedAt,
           r.DecidedByUserId, r.WalletTransactionId
         FROM dbo.SmsTopUpRequests r
