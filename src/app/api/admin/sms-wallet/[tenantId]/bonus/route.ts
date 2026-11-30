@@ -31,7 +31,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "مبلغ یا شناسه یکتای عملیات معتبر نیست." }, { status: 400 });
   }
 
-  const idempotencyKey = `sms-bonus:\${tenantId}:\${clientKey}`;
+  const idempotencyKey = `sms-bonus:${tenantId}:${clientKey}`;
   const pool = await getSqlPool();
   const transaction = new sql.Transaction(pool);
   await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
