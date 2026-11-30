@@ -11,13 +11,13 @@
 
 ## Migration and activation order
 
-1. Back up Repair_Master.
-2. Execute database/master-migrations/20261130_sms_wallet_billing.sql manually against Repair_Master. The managerProject master-migration directory is not currently run by the tenant migration worker.
-3. Configure base tariffs for both GSM7 and UCS2 through /admin/sms-wallet. No monetary tariff is seeded automatically.
-4. Apply TaskFlow central migration database/012_sms_wallet_billing_execution.sql against the central TaskFlow database.
-5. Deploy the matching TaskFlow Worker build with TenantRegistry:ConnectionString pointing to Repair_Master and SmsBilling:Enabled=false.
-6. Create a funded test wallet using a manual top-up request or a bonus credit. Test reservation, capture, release, insufficient balance and retry/reconciliation.
-7. Only after successful end-to-end tests, set SmsBilling:Enabled=true and restart the Worker.
+2. Execute `database/master-migrations/20261130_sms_wallet_billing.sql` manually against Repair_Master. The managerProject master-migration directory is not currently run by the tenant migration worker.
+3. Execute `database/master-migrations/20261201_sms_topup_receipts.sql` against Repair_Master to enable receipt attachments.
+4. Configure base tariffs for both GSM7 and UCS2 through /admin/sms-wallet. No monetary tariff is seeded automatically.
+5. Apply TaskFlow central migrations 012 and 013 in order against the central TaskFlow database.
+6. Deploy the matching TaskFlow Worker build with TenantRegistry:ConnectionString pointing to Repair_Master and SmsBilling:Enabled=false.
+7. Create a funded test wallet using a manual top-up request or a bonus credit. Test reservation, capture, release, insufficient balance, retry and manual reconciliation.
+8. Only after successful end-to-end tests, set SmsBilling:Enabled=true and restart the Worker.
 
 ## Financial rules
 
@@ -27,23 +27,26 @@
 - An ambiguous provider outcome keeps the reservation for manual reconciliation; it is never blindly resent.
 - TaskFlow's wallet reconciliation service retries capture/release after a cross-database interruption.
 - SmsWalletTransactions is the financial source of truth. TaskFlow billing columns are operational snapshots, not a second ledger.
-- Each send attempt has its own reservation ID. A definitive rejection releases that attempt; an explicitly requeued message receives a new reservation ID.
-- A filtered unique index permits at most one Capture transaction per TenantId + TaskFlowSmsMessageId, so multiple attempts can never create multiple successful charges for one logical SMS.
-- Retry uses the same logical SMS identity; it must not create a second charge.
+- Each send attempt has its own reservation ID. A definitive rejection releases that attempt; an explicitly requeued message receives a fresh reservation ID only when it is a genuinely new send attempt.
+- An insufficient-balance send is retried by a background service after wallet funds become available. The same logical SmsMessageId is retained; a new Job and idempotency key are created transactionally. Automatic requeue is bounded to 10 attempts and never applies to ambiguous provider submissions.
+- Actual provider cost remains NULL unless imported from a verified ParsGreen statement/invoice or other authoritative settlement source. The import endpoint requires a source and reference and rejects conflicting second imports; it does not calculate cost from the tenant tariff.
+- Ambiguous submissions can be reviewed through the internal TaskFlow API. A manual decision requires evidence and causes the existing wallet reconciliation worker to capture or release the held reservation.
 
 ## API endpoints
 
 Tenant-facing authenticated APIs:
 - GET /api/sms-wallet/{tenantId}
 - POST /api/sms-wallet/{tenantId}/topups
+- POST /api/sms-wallet/{tenantId}/topups/{requestId}/receipt
 
 System-admin APIs:
 - GET /api/admin/sms-wallet/topups
 - PATCH /api/admin/sms-wallet/topups/{requestId}
+- GET /api/admin/sms-wallet/topups/{requestId}/receipt
 - GET|POST /api/admin/sms-wallet/tariffs
 - POST /api/admin/sms-wallet/{tenantId}/bonus
 
-The initial manual top-up flow records amount and bank tracking number. Receipt-file upload is not part of this first implementation yet.
+The top-up receipt accepts JPG, PNG, WEBP or PDF up to 5 MB. Upload is restricted to the active tenant owner and pending top-up requests. Admin retrieval requires system-admin authorization. Receipt bytes are stored in Repair_Master with SHA-256 metadata.
 
 ## SQL permissions for TaskFlow Worker
 
