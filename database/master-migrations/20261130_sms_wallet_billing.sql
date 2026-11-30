@@ -147,6 +147,7 @@ BEGIN
         Version NVARCHAR(50) NOT NULL,
         ValidFrom DATETIME2(3) NOT NULL,
         ValidTo DATETIME2(3) NULL,
+        ChangedByUserId BIGINT NULL,
         CreatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_SmsBaseTariffs_CreatedAt DEFAULT(SYSUTCDATETIME()),
         CONSTRAINT CK_SmsBaseTariffs_Encoding CHECK(Encoding IN(N'GSM7',N'UCS2')),
         CONSTRAINT CK_SmsBaseTariffs_Price CHECK(PricePerSegmentToman >= 0),
