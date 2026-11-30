@@ -56,3 +56,5 @@ GRANT EXECUTE ON dbo.usp_SmsWallet_FinalizeReservation TO [TaskFlowWorkerUser];
 ```
 
 Do not grant the Worker direct UPDATE/INSERT/DELETE permissions on wallet tables. Wallet balance changes must go through the atomic stored procedures.
+
+Provider cost fields are intentionally nullable. Do not populate ActualProviderCostToman from the tenant tariff or estimated charge. It may be filled only from an authoritative ParsGreen cost response/report after its unit (Toman/Rial/other) is verified.
