@@ -24,26 +24,26 @@ export async function GET(request: Request, context: RouteContext) {
     const membership = await pool.request()
       .input("userId", sql.BigInt, auth.user.userId)
       .input("tenantId", sql.BigInt, tenantId)
-      .query(\`
+      .query(`
         SELECT TOP (1) tu.IsOwner
         FROM dbo.TenantUsers tu
         INNER JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
         WHERE tu.UserId = @userId AND tu.TenantId = @tenantId
           AND tu.IsActive = 1 AND t.DeletedAt IS NULL AND t.Status = N'Active';
-      \`);
+      `);
     if (!membership.recordset[0]) {
       return NextResponse.json({ error: "به اطلاعات مالی این تعمیرگاه دسترسی ندارید." }, { status: 403 });
     }
 
     await pool.request()
       .input("tenantId", sql.BigInt, tenantId)
-      .query(\`
+      .query(`
         IF NOT EXISTS (SELECT 1 FROM dbo.SmsWallets WHERE TenantId = @tenantId)
           INSERT dbo.SmsWallets(TenantId) VALUES(@tenantId);
-      \`);
+      `);
 
     const [wallet, transactions, topups] = await Promise.all([
-      pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
+      pool.request().input("tenantId", sql.BigInt, tenantId).query(`
         SELECT CONVERT(VARCHAR(30), SmsWalletId) AS SmsWalletId,
                CONVERT(VARCHAR(30), PaidBalanceToman) AS PaidBalanceToman,
                CONVERT(VARCHAR(30), BonusBalanceToman) AS BonusBalanceToman,
@@ -51,8 +51,8 @@ export async function GET(request: Request, context: RouteContext) {
                CONVERT(VARCHAR(30), BonusReservedToman) AS BonusReservedToman,
                IsEnabled, UpdatedAt
         FROM dbo.SmsWallets WHERE TenantId = @tenantId;
-      \`),
-      pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
+      `),
+      pool.request().input("tenantId", sql.BigInt, tenantId).query(`
         SELECT TOP (50) CONVERT(VARCHAR(30), SmsWalletTransactionId) AS SmsWalletTransactionId,
                CONVERT(VARCHAR(30), TaskFlowSmsMessageId) AS TaskFlowSmsMessageId,
                TransactionType, CONVERT(VARCHAR(30), AmountToman) AS AmountToman,
@@ -62,15 +62,15 @@ export async function GET(request: Request, context: RouteContext) {
         FROM dbo.SmsWalletTransactions
         WHERE TenantId = @tenantId
         ORDER BY CreatedAt DESC, SmsWalletTransactionId DESC;
-      \`),
-      pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
+      `),
+      pool.request().input("tenantId", sql.BigInt, tenantId).query(`
         SELECT TOP (20) CONVERT(VARCHAR(30), SmsTopUpRequestId) AS SmsTopUpRequestId,
                CONVERT(VARCHAR(30), AmountToman) AS AmountToman, TrackingNumber,
                Status, TenantDescription, AdminDescription, CreatedAt, DecidedAt
         FROM dbo.SmsTopUpRequests
         WHERE TenantId = @tenantId
         ORDER BY CreatedAt DESC, SmsTopUpRequestId DESC;
-      \`),
+      `),
     ]);
 
     const row = wallet.recordset[0];
