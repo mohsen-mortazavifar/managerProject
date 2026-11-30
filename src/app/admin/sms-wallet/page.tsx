@@ -81,7 +81,7 @@ export default function AdminSmsWalletPage() {
   async function decide(item: TopUp, decision: "Approve" | "Reject") {
     const title = decision === "Approve" ? "تأیید" : "رد";
     if (!confirm(`درخواست شارژ ${money(item.amountToman)} برای «${item.TenantName}» ${title} شود؟`)) return;
-    const accessToken = token();
+    const accessToken = getAccessToken();
     if (!accessToken) { router.replace("/login"); return; }
     setBusy(item.SmsTopUpRequestId); setError(""); setNotice("");
     try {
@@ -101,7 +101,7 @@ export default function AdminSmsWalletPage() {
 
   async function saveTariff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const accessToken = token();
+    const accessToken = getAccessToken();
     if (!accessToken) { router.replace("/login"); return; }
     const normalized = price.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[٬,\s]/g, "");
     if (!/^\d{1,15}$/.test(normalized) || (scope === "Tenant" && !/^\d+$/.test(tenantId))) {
@@ -126,7 +126,7 @@ export default function AdminSmsWalletPage() {
 
   async function grantBonus(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const accessToken = token();
+    const accessToken = getAccessToken();
     if (!accessToken) { router.replace("/login"); return; }
     const normalized = bonusAmount.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[٬,\s]/g, "");
     if (!/^\d{1,19}$/.test(bonusTenantId) || !/^[1-9]\d{0,14}$/.test(normalized)) {
