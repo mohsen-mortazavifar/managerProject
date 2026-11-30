@@ -38,9 +38,13 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const existing = await new sql.Request(transaction)
       .input("idempotencyKey", sql.NVarChar(200), idempotencyKey)
-      .query("SELECT CONVERT(VARCHAR(30), SmsWalletTransactionId) AS SmsWalletTransactionId,
-                 TenantId, TransactionType, CONVERT(VARCHAR(30), AmountToman) AS AmountToman
-          FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK) WHERE IdempotencyKey=@idempotencyKey;");
+      .query(`
+          SELECT CONVERT(VARCHAR(30), SmsWalletTransactionId) AS SmsWalletTransactionId,
+                 CONVERT(VARCHAR(30), TenantId) AS TenantId,
+                 TransactionType, CONVERT(VARCHAR(30), AmountToman) AS AmountToman
+          FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK)
+          WHERE IdempotencyKey = @idempotencyKey;
+        `);
     if (existing.recordset[0]) {
       const row = existing.recordset[0];
       if (String(row.TenantId) !== tenantId || row.TransactionType !== "Bonus" || String(row.AmountToman) !== amount) {
