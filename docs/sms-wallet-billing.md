@@ -46,6 +46,8 @@ System-admin APIs:
 - GET|POST /api/admin/sms-wallet/tariffs
 - POST /api/admin/sms-wallet/{tenantId}/bonus
 
+The managerProject server must also be configured with `TASKFLOW_API_URL` (internal HTTPS base URL) and `TASKFLOW_API_KEY` (the same secret configured in TaskFlow). These variables are server-only; never expose the TaskFlow API key to browser code. The protected operator console is `/admin/sms-reconciliation`.
+
 The top-up receipt accepts JPG, PNG, WEBP or PDF up to 5 MB. Upload is restricted to the active tenant owner and pending top-up requests. Admin retrieval requires system-admin authorization. Receipt bytes are stored in Repair_Master with SHA-256 metadata.
 
 ## SQL permissions for TaskFlow Worker
