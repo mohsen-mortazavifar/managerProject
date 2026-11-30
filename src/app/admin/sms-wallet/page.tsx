@@ -160,7 +160,10 @@ export default function AdminSmsWalletPage() {
     <header className="tenant-topbar">
       <button className="tenant-back" onClick={() => router.push("/admin")}><ArrowRight size={17} /> پنل مدیریت</button>
       <div className="tenant-brand"><span>RM</span><strong>مدیریت کیف پول پیامک</strong></div>
-      <button className="tenant-refresh" onClick={() => void load()} disabled={loading}><RefreshCw size={16} /> بروزرسانی</button>
+      <div className="flex items-center gap-2">
+        <button className="tenant-back" onClick={() => router.push("/admin/sms-reconciliation")}>ارسال‌های مبهم</button>
+        <button className="tenant-refresh" onClick={() => void load()} disabled={loading}><RefreshCw size={16} /> بروزرسانی</button>
+      </div>
     </header>
     <section className="tenant-content space-y-5">
       <div className="tenant-heading"><div className="tenant-title-icon"><Wallet size={22} /></div><div><h1>کیف پول و تعرفه پیامک</h1><p>درخواست شارژ، تعرفه پایه، تعرفه اختصاصی و اعتبار هدیه</p></div></div>
