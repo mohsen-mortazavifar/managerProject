@@ -4,6 +4,10 @@
   Amounts are integer Toman. This is an operational wallet ledger, not general accounting.
   Apply only after reviewing the target database backup and migration plan.
 */
+IF DB_NAME() <> N'Repair_Master'
+    THROW 51110, 'Run this migration in the Repair_Master database.', 1;
+GO
+
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 
