@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/subscription-orders-access-control
+      - feature/sms-wallet-billing
   pull_request:
     branches:
       - feature/subscription-orders-access-control
