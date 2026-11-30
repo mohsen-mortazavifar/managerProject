@@ -55,7 +55,7 @@ export default function AdminSmsWalletPage() {
     if (!accessToken) { router.replace("/login"); return; }
     setLoading(true); setError("");
     try {
-      const headers = { Authorization: \`Bearer \${accessToken}\` };
+      const headers = { Authorization: `Bearer \${accessToken}` };
       const [requestResponse, tariffResponse] = await Promise.all([
         fetch("/api/admin/sms-wallet/topups?status=Pending", { headers, cache: "no-store" }),
         fetch("/api/admin/sms-wallet/tariffs", { headers, cache: "no-store" }),
@@ -79,14 +79,14 @@ export default function AdminSmsWalletPage() {
 
   async function decide(item: TopUp, decision: "Approve" | "Reject") {
     const title = decision === "Approve" ? "تأیید" : "رد";
-    if (!confirm(\`درخواست شارژ \${money(item.amountToman)} برای «\${item.TenantName}» \${title} شود؟\`)) return;
+    if (!confirm(`درخواست شارژ \${money(item.amountToman)} برای «\${item.TenantName}» \${title} شود؟`)) return;
     const accessToken = token();
     if (!accessToken) { router.replace("/login"); return; }
     setBusy(item.SmsTopUpRequestId); setError(""); setNotice("");
     try {
-      const response = await fetch(\`/api/admin/sms-wallet/topups/\${item.SmsTopUpRequestId}\`, {
+      const response = await fetch(`/api/admin/sms-wallet/topups/\${item.SmsTopUpRequestId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: \`Bearer \${accessToken}\` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer \${accessToken}` },
         body: JSON.stringify({ decision }),
       });
       const data = await response.json();
@@ -111,7 +111,7 @@ export default function AdminSmsWalletPage() {
     try {
       const response = await fetch("/api/admin/sms-wallet/tariffs", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: \`Bearer \${accessToken}\` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer \${accessToken}` },
         body: JSON.stringify({ scope, tenantId: scope === "Tenant" ? tenantId : undefined, encoding, pricePerSegmentToman: normalized, version }),
       });
       const data = await response.json();
@@ -134,13 +134,13 @@ export default function AdminSmsWalletPage() {
     }
     setBusy("bonus"); setError(""); setNotice("");
     try {
-      const response = await fetch(\`/api/admin/sms-wallet/\${bonusTenantId}/bonus\`, {
+      const response = await fetch(`/api/admin/sms-wallet/\${bonusTenantId}/bonus`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: \`Bearer \${accessToken}\` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer \${accessToken}` },
         body: JSON.stringify({
           amountToman: normalized,
           description: bonusDescription,
-          idempotencyKey: \`admin-\${crypto.randomUUID()}\`,
+          idempotencyKey: `admin-\${crypto.randomUUID()}`,
         }),
       });
       const data = await response.json();
