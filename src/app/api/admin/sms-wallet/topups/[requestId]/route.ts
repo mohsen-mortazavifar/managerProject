@@ -35,11 +35,11 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     const requestRow = await new sql.Request(transaction)
       .input("requestId", sql.BigInt, requestId)
-      .query(\`
+      .query(`
         SELECT SmsTopUpRequestId, SmsWalletId, TenantId, AmountToman, Status
         FROM dbo.SmsTopUpRequests WITH (UPDLOCK, HOLDLOCK)
         WHERE SmsTopUpRequestId = @requestId;
-      \`);
+      `);
     const row = requestRow.recordset[0];
     if (!row) {
       await transaction.rollback();
@@ -56,22 +56,22 @@ export async function PATCH(request: Request, context: RouteContext) {
       await new sql.Request(transaction)
         .input("walletId", sql.BigInt, row.SmsWalletId)
         .input("amount", sql.BigInt, amount)
-        .query(\`
+        .query(`
           UPDATE dbo.SmsWallets
           SET PaidBalanceToman = PaidBalanceToman + @amount,
               UpdatedAt = SYSUTCDATETIME()
           WHERE SmsWalletId = @walletId;
           IF @@ROWCOUNT <> 1 THROW 51201, 'SMS wallet was not found.', 1;
-        \`);
+        `);
 
       const ledger = await new sql.Request(transaction)
         .input("walletId", sql.BigInt, row.SmsWalletId)
         .input("tenantId", sql.BigInt, row.TenantId)
         .input("amount", sql.BigInt, amount)
         .input("requestId", sql.BigInt, requestId)
-        .input("idempotencyKey", sql.NVarChar(200), \`sms-topup-request:\${requestId}\`)
+        .input("idempotencyKey", sql.NVarChar(200), `sms-topup-request:\${requestId}`)
         .input("actorId", sql.BigInt, auth.user.userId)
-        .query(\`
+        .query(`
           INSERT dbo.SmsWalletTransactions
             (SmsWalletId, TenantId, TransactionType, PaidBalanceDeltaToman,
              AmountToman, IdempotencyKey, Description, CreatedByUserId)
@@ -79,7 +79,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           VALUES
             (@walletId, @tenantId, N'TopUp', @amount, @amount,
              @idempotencyKey, CONCAT(N'Approved top-up request #', @requestId), @actorId);
-        \`);
+        `);
       walletTransactionId = String(ledger.recordset[0].SmsWalletTransactionId);
     }
 
@@ -89,7 +89,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       .input("description", sql.NVarChar(500), description || null)
       .input("actorId", sql.BigInt, auth.user.userId)
       .input("walletTransactionId", sql.BigInt, walletTransactionId)
-      .query(\`
+      .query(`
         UPDATE dbo.SmsTopUpRequests
         SET Status = @status,
             AdminDescription = @description,
@@ -99,7 +99,7 @@ export async function PATCH(request: Request, context: RouteContext) {
             UpdatedAt = SYSUTCDATETIME()
         WHERE SmsTopUpRequestId = @requestId AND Status = N'Pending';
         IF @@ROWCOUNT <> 1 THROW 51202, 'Top-up request state changed unexpectedly.', 1;
-      \`);
+      `);
 
     await transaction.commit();
     return NextResponse.json({
