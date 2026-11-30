@@ -1,0 +1,98 @@
+import { NextResponse } from "next/server";
+import { getSqlPool, sql } from "@/lib/db";
+import { requireAuth } from "@/lib/auth/guard";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type RouteContext = { params: Promise<{ tenantId: string }> };
+
+function parseTenantId(value: string): string | null {
+  return /^\d{1,19}$/.test(value) && BigInt(value) > 0n ? value : null;
+}
+
+export async function GET(request: Request, context: RouteContext) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response;
+
+  const { tenantId: rawTenantId } = await context.params;
+  const tenantId = parseTenantId(rawTenantId);
+  if (!tenantId) return NextResponse.json({ error: "شناسه تعمیرگاه معتبر نیست." }, { status: 400 });
+
+  try {
+    const pool = await getSqlPool();
+    const membership = await pool.request()
+      .input("userId", sql.BigInt, auth.user.userId)
+      .input("tenantId", sql.BigInt, tenantId)
+      .query(\`
+        SELECT TOP (1) tu.IsOwner
+        FROM dbo.TenantUsers tu
+        INNER JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
+        WHERE tu.UserId = @userId AND tu.TenantId = @tenantId
+          AND tu.IsActive = 1 AND t.DeletedAt IS NULL AND t.Status = N'Active';
+      \`);
+    if (!membership.recordset[0]) {
+      return NextResponse.json({ error: "به اطلاعات مالی این تعمیرگاه دسترسی ندارید." }, { status: 403 });
+    }
+
+    await pool.request()
+      .input("tenantId", sql.BigInt, tenantId)
+      .query(\`
+        IF NOT EXISTS (SELECT 1 FROM dbo.SmsWallets WHERE TenantId = @tenantId)
+          INSERT dbo.SmsWallets(TenantId) VALUES(@tenantId);
+      \`);
+
+    const [wallet, transactions, topups] = await Promise.all([
+      pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
+        SELECT SmsWalletId, PaidBalanceToman, BonusBalanceToman,
+               PaidReservedToman, BonusReservedToman, IsEnabled, UpdatedAt
+        FROM dbo.SmsWallets WHERE TenantId = @tenantId;
+      \`),
+      pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
+        SELECT TOP (50) SmsWalletTransactionId, TaskFlowSmsMessageId,
+               TransactionType, AmountToman, PaidBalanceDeltaToman,
+               BonusBalanceDeltaToman, Description, CreatedAt
+        FROM dbo.SmsWalletTransactions
+        WHERE TenantId = @tenantId
+        ORDER BY CreatedAt DESC, SmsWalletTransactionId DESC;
+      \`),
+      pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
+        SELECT TOP (20) SmsTopUpRequestId, AmountToman, TrackingNumber,
+               Status, TenantDescription, AdminDescription, CreatedAt, DecidedAt
+        FROM dbo.SmsTopUpRequests
+        WHERE TenantId = @tenantId
+        ORDER BY CreatedAt DESC, SmsTopUpRequestId DESC;
+      \`),
+    ]);
+
+    const row = wallet.recordset[0];
+    if (!row) throw new Error("SMS wallet could not be initialized.");
+    return NextResponse.json({
+      wallet: {
+        paidBalanceToman: String(row.PaidBalanceToman),
+        bonusBalanceToman: String(row.BonusBalanceToman),
+        paidReservedToman: String(row.PaidReservedToman),
+        bonusReservedToman: String(row.BonusReservedToman),
+        availableToman: String(
+          BigInt(row.PaidBalanceToman) + BigInt(row.BonusBalanceToman) -
+          BigInt(row.PaidReservedToman) - BigInt(row.BonusReservedToman)
+        ),
+        isEnabled: Boolean(row.IsEnabled),
+        updatedAt: row.UpdatedAt,
+      },
+      transactions: transactions.recordset.map((item) => ({
+        ...item,
+        amountToman: String(item.AmountToman),
+        paidBalanceDeltaToman: String(item.PaidBalanceDeltaToman),
+        bonusBalanceDeltaToman: String(item.BonusBalanceDeltaToman),
+      })),
+      topUpRequests: topups.recordset.map((item) => ({
+        ...item,
+        amountToman: String(item.AmountToman),
+      })),
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("GET SMS wallet failed", error);
+    return NextResponse.json({ error: "دریافت کیف پول پیامک ممکن نشد." }, { status: 503 });
+  }
+}
