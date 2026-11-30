@@ -82,7 +82,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         .input("tenantId", sql.BigInt, row.TenantId)
         .input("amount", sql.BigInt, amount)
         .input("requestId", sql.BigInt, requestId)
-        .input("idempotencyKey", sql.NVarChar(200), `sms-topup-request:\${requestId}`)
+        .input("idempotencyKey", sql.NVarChar(200), `sms-topup-request:${requestId}`)
         .input("actorId", sql.BigInt, auth.user.userId)
         .query(`
           INSERT dbo.SmsWalletTransactions
