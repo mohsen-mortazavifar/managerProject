@@ -27,6 +27,8 @@
 - An ambiguous provider outcome keeps the reservation for manual reconciliation; it is never blindly resent.
 - TaskFlow's wallet reconciliation service retries capture/release after a cross-database interruption.
 - SmsWalletTransactions is the financial source of truth. TaskFlow billing columns are operational snapshots, not a second ledger.
+- Each send attempt has its own reservation ID. A definitive rejection releases that attempt; an explicitly requeued message receives a new reservation ID.
+- A filtered unique index permits at most one Capture transaction per TenantId + TaskFlowSmsMessageId, so multiple attempts can never create multiple successful charges for one logical SMS.
 - Retry uses the same logical SMS identity; it must not create a second charge.
 
 ## API endpoints
