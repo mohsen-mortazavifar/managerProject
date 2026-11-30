@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { FormEvent } from "react";
 import { ArrowRight, CheckCircle, Gift, RefreshCw, Wallet, XCircle } from "lucide-react";
 
 type TopUp = {
@@ -28,6 +29,7 @@ type Tariff = {
 
 const date = (value: string) => new Date(value).toLocaleString("fa-IR");
 const money = (value: string) => new Intl.NumberFormat("fa-IR").format(BigInt(value || 0)) + " تومان";
+const getAccessToken = () => sessionStorage.getItem("repairMasterAccessToken");
 
 export default function AdminSmsWalletPage() {
   const router = useRouter();
@@ -48,10 +50,8 @@ export default function AdminSmsWalletPage() {
   const [bonusAmount, setBonusAmount] = useState("");
   const [bonusDescription, setBonusDescription] = useState("");
 
-  const token = () => sessionStorage.getItem("repairMasterAccessToken");
-
   const load = useCallback(async () => {
-    const accessToken = token();
+    const accessToken = getAccessToken();
     if (!accessToken) { router.replace("/login"); return; }
     setLoading(true); setError("");
     try {
@@ -98,7 +98,7 @@ export default function AdminSmsWalletPage() {
     } finally { setBusy(""); }
   }
 
-  async function saveTariff(event: React.FormEvent<HTMLFormElement>) {
+  async function saveTariff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const accessToken = token();
     if (!accessToken) { router.replace("/login"); return; }
