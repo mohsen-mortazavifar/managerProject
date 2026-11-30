@@ -23,16 +23,17 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "بدنه درخواست معتبر نیست." }, { status: 400 });
   }
 
-  const input = body as { amountToman?: unknown; trackingNumber?: unknown; description?: unknown };
+  const input = body as { amountToman?: unknown; trackingNumber?: unknown; description?: unknown; idempotencyKey?: unknown };
   const amountText = typeof input.amountToman === "string"
     ? input.amountToman.trim()
     : typeof input.amountToman === "number" && Number.isSafeInteger(input.amountToman)
       ? String(input.amountToman) : "";
-  if (!/^[1-9]\d{0,14}$/.test(amountText)) {
+  if (!/^[1-9]\d{0,14}$/.test(amountText) || !/^[A-Za-z0-9:_-]{12,150}$/.test(idempotencyKey)) {
     return NextResponse.json({ error: "مبلغ باید عدد صحیح مثبت و بر حسب تومان باشد." }, { status: 400 });
   }
   const trackingNumber = typeof input.trackingNumber === "string" ? input.trackingNumber.trim().slice(0, 100) : "";
   const description = typeof input.description === "string" ? input.description.trim().slice(0, 500) : "";
+  const idempotencyKey = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
 
   try {
     const pool = await getSqlPool();
@@ -54,6 +55,29 @@ export async function POST(request: Request, context: RouteContext) {
     const transaction = new sql.Transaction(pool);
     await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
+      const existing = await new sql.Request(transaction)
+        .input("tenantId", sql.BigInt, tenantId)
+        .input("idempotencyKey", sql.NVarChar(200), idempotencyKey)
+        .query(`
+          SELECT CONVERT(VARCHAR(30), SmsTopUpRequestId) AS SmsTopUpRequestId,
+                 CONVERT(VARCHAR(30), AmountToman) AS AmountToman, Status, CreatedAt
+          FROM dbo.SmsTopUpRequests WITH (UPDLOCK, HOLDLOCK)
+          WHERE TenantId = @tenantId AND IdempotencyKey = @idempotencyKey;
+        `);
+      if (existing.recordset[0]) {
+        await transaction.commit();
+        const row = existing.recordset[0];
+        return NextResponse.json({
+          request: {
+            id: String(row.SmsTopUpRequestId),
+            amountToman: String(row.AmountToman),
+            status: row.Status,
+            createdAt: row.CreatedAt,
+          },
+          duplicate: true,
+        }, { headers: { "Cache-Control": "no-store" } });
+      }
+
       const wallet = await new sql.Request(transaction)
         .input("tenantId", sql.BigInt, tenantId)
         .query(\`
@@ -70,13 +94,14 @@ export async function POST(request: Request, context: RouteContext) {
         .input("amount", sql.BigInt, amountText)
         .input("trackingNumber", sql.NVarChar(100), trackingNumber || null)
         .input("description", sql.NVarChar(500), description || null)
+        .input("idempotencyKey", sql.NVarChar(200), idempotencyKey)
         .query(\`
           INSERT dbo.SmsTopUpRequests
-            (SmsWalletId, TenantId, AmountToman, TrackingNumber, TenantDescription)
+            (SmsWalletId, TenantId, AmountToman, TrackingNumber, TenantDescription, IdempotencyKey)
           OUTPUT CONVERT(VARCHAR(30), INSERTED.SmsTopUpRequestId) AS SmsTopUpRequestId,
                  CONVERT(VARCHAR(30), INSERTED.AmountToman) AS AmountToman,
                  INSERTED.Status, INSERTED.CreatedAt
-          VALUES (@walletId, @tenantId, @amount, @trackingNumber, @description);
+          VALUES (@walletId, @tenantId, @amount, @trackingNumber, @description, @idempotencyKey);
         \`);
       await transaction.commit();
       const row = inserted.recordset[0];
