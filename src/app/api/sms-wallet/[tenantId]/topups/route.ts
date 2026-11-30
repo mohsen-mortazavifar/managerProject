@@ -73,7 +73,9 @@ export async function POST(request: Request, context: RouteContext) {
         .query(\`
           INSERT dbo.SmsTopUpRequests
             (SmsWalletId, TenantId, AmountToman, TrackingNumber, TenantDescription)
-          OUTPUT INSERTED.SmsTopUpRequestId, INSERTED.AmountToman, INSERTED.Status, INSERTED.CreatedAt
+          OUTPUT CONVERT(VARCHAR(30), INSERTED.SmsTopUpRequestId) AS SmsTopUpRequestId,
+                 CONVERT(VARCHAR(30), INSERTED.AmountToman) AS AmountToman,
+                 INSERTED.Status, INSERTED.CreatedAt
           VALUES (@walletId, @tenantId, @amount, @trackingNumber, @description);
         \`);
       await transaction.commit();
