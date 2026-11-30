@@ -80,9 +80,11 @@ export async function POST(request: Request) {
         .input("encoding", sql.NVarChar(10), encoding)
         .input("price", sql.BigInt, priceText)
         .input("version", sql.NVarChar(50), version)
+        .input("actorId", sql.BigInt, auth.user.userId)
         .query(`
-          INSERT dbo.SmsBaseTariffs(Encoding, PricePerSegmentToman, Version, ValidFrom)
-          VALUES(@encoding, @price, @version, SYSUTCDATETIME());
+          INSERT dbo.SmsBaseTariffs
+            (Encoding, PricePerSegmentToman, Version, ValidFrom, ChangedByUserId)
+          VALUES(@encoding, @price, @version, SYSUTCDATETIME(), @actorId);
         `);
     } else {
       const tenantId = input.tenantId as string;
