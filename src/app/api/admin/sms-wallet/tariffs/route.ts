@@ -13,10 +13,10 @@ export async function GET(request: Request) {
     const pool = await getSqlPool();
     const result = await pool.request().query(\`
       SELECT N'Base' AS Scope, CAST(NULL AS BIGINT) AS TenantId,
-             Encoding, PricePerSegmentToman, Version, ValidFrom, ValidTo
+             Encoding, CONVERT(VARCHAR(30), PricePerSegmentToman) AS PricePerSegmentToman, Version, ValidFrom, ValidTo
       FROM dbo.SmsBaseTariffs
       UNION ALL
-      SELECT N'Tenant', TenantId, Encoding, PricePerSegmentToman, Version, ValidFrom, ValidTo
+      SELECT N'Tenant', TenantId, Encoding, CONVERT(VARCHAR(30), PricePerSegmentToman) AS PricePerSegmentToman, Version, ValidFrom, ValidTo
       FROM dbo.SmsTenantTariffs
       ORDER BY ValidFrom DESC;
     \`);
