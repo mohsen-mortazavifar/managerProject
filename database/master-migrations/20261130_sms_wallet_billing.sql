@@ -50,7 +50,7 @@ BEGIN
         BonusBalanceDeltaToman BIGINT NOT NULL CONSTRAINT DF_SmsWalletTransactions_BonusDelta DEFAULT(0),
         PaidReservedDeltaToman BIGINT NOT NULL CONSTRAINT DF_SmsWalletTransactions_PaidReservedDelta DEFAULT(0),
         BonusReservedDeltaToman BIGINT NOT NULL CONSTRAINT DF_SmsWalletTransactions_BonusReservedDelta DEFAULT(0),
-        AmountToman AS (ABS(PaidBalanceDeltaToman) + ABS(BonusBalanceDeltaToman)) PERSISTED,
+        AmountToman BIGINT NOT NULL,
         IdempotencyKey NVARCHAR(200) NOT NULL,
         Description NVARCHAR(500) NULL,
         CreatedByUserId BIGINT NULL,
@@ -64,8 +64,8 @@ BEGIN
         ),
         CONSTRAINT CK_SmsWalletTransactions_NonZero CHECK
         (
-            PaidBalanceDeltaToman <> 0 OR BonusBalanceDeltaToman <> 0
-            OR PaidReservedDeltaToman <> 0 OR BonusReservedDeltaToman <> 0
+            AmountToman > 0 AND (PaidBalanceDeltaToman <> 0 OR BonusBalanceDeltaToman <> 0
+            OR PaidReservedDeltaToman <> 0 OR BonusReservedDeltaToman <> 0)
         )
     );
     CREATE INDEX IX_SmsWalletTransactions_Tenant_Created
