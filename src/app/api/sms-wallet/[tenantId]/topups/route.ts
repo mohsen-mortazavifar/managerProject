@@ -65,8 +65,12 @@ export async function POST(request: Request, context: RouteContext) {
           WHERE TenantId = @tenantId AND IdempotencyKey = @idempotencyKey;
         `);
       if (existing.recordset[0]) {
-        await transaction.commit();
         const row = existing.recordset[0];
+        if (String(row.AmountToman) !== amountText) {
+          await transaction.rollback();
+          return NextResponse.json({ error: "شناسه یکتای درخواست قبلاً با مبلغ دیگری استفاده شده است." }, { status: 409 });
+        }
+        await transaction.commit();
         return NextResponse.json({
           request: {
             id: String(row.SmsTopUpRequestId),
