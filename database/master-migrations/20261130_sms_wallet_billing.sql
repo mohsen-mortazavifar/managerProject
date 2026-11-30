@@ -399,3 +399,23 @@ BEGIN
     END CATCH;
 END;
 GO
+
+
+/* Seed the versioned GSM-7/UCS-2 segmentation rules. Monetary tariffs remain
+   unconfigured until the system administrator explicitly sets real prices. */
+IF NOT EXISTS (SELECT 1 FROM dbo.SmsPricingProfiles WHERE Version = N'gsm-ucs2-v1')
+BEGIN
+    UPDATE dbo.SmsPricingProfiles SET IsActive = 0 WHERE IsActive = 1;
+    INSERT dbo.SmsPricingProfiles
+    (
+        Version, Gsm7SingleSegmentLimit, Gsm7MultiSegmentLimit,
+        Ucs2SingleSegmentLimit, Ucs2MultiSegmentLimit,
+        Gsm7ExtensionCharacters, IsActive
+    )
+    VALUES
+    (
+        N'gsm-ucs2-v1', 160, 153, 70, 67,
+        N'^{}\[~]|€', 1
+    );
+END;
+GO
