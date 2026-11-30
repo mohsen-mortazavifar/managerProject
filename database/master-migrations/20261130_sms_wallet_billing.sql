@@ -82,6 +82,9 @@ BEGIN
     CREATE INDEX IX_SmsWalletTransactions_Reservation
         ON dbo.SmsWalletTransactions(ReservationId, SmsWalletTransactionId)
         WHERE ReservationId IS NOT NULL;
+    CREATE UNIQUE INDEX UX_SmsWalletTransactions_OneCapturePerMessage
+        ON dbo.SmsWalletTransactions(TenantId, TaskFlowSmsMessageId)
+        WHERE TransactionType = N'Capture' AND TaskFlowSmsMessageId IS NOT NULL;
 END;
 
 
