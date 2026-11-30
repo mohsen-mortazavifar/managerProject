@@ -24,7 +24,7 @@ export async function GET(request: Request) {
           CONVERT(VARCHAR(30), r.SmsTopUpRequestId) AS SmsTopUpRequestId,
           CONVERT(VARCHAR(30), r.TenantId) AS TenantId, t.Name AS TenantName, t.Code AS TenantCode,
           CONVERT(VARCHAR(30), r.AmountToman) AS AmountToman, r.TrackingNumber, r.ReceiptFileKey, r.Status,
-          r.TenantDescription, r.AdminDescription, r.CreatedAt, r.DecidedAt,
+          r.TenantDescription, r.AdminDescription, r.CreatedAt, r.DecidedAt, r.ReceiptUploadedAt,
           r.DecidedByUserId, r.WalletTransactionId
         FROM dbo.SmsTopUpRequests r
         INNER JOIN dbo.Tenants t ON t.TenantId = r.TenantId
