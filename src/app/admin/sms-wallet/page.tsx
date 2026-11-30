@@ -16,6 +16,7 @@ type TopUp = {
   TenantDescription: string | null;
   AdminDescription: string | null;
   CreatedAt: string;
+  ReceiptUploadedAt?: string | null;
 };
 type Tariff = {
   Scope: string;
@@ -177,6 +178,7 @@ export default function AdminSmsWalletPage() {
             <p className="mt-2 text-xs text-slate-600">شماره پیگیری: {item.TrackingNumber || "—"}</p>
             {item.TenantDescription && <p className="mt-1 text-xs text-slate-600">توضیحات: {item.TenantDescription}</p>}
             <p className="mt-1 text-[10px] text-slate-400">{date(item.CreatedAt)}</p>
+            {item.ReceiptUploadedAt && <a href={`/api/admin/sms-wallet/topups/${item.SmsTopUpRequestId}/receipt`} target="_blank" rel="noreferrer" className="mt-2 inline-flex rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800">مشاهده رسید پرداخت · {date(item.ReceiptUploadedAt)}</a>}
             <div className="mt-3 flex gap-2">
               <button disabled={Boolean(busy)} onClick={() => void decide(item, "Approve")} className="tenant-primary"><CheckCircle size={14} /> {busy === item.SmsTopUpRequestId ? "در حال ثبت..." : "تأیید و شارژ"}</button>
               <button disabled={Boolean(busy)} onClick={() => void decide(item, "Reject")} className="tenant-back"><XCircle size={14} /> رد</button>
