@@ -36,7 +36,10 @@ export async function PATCH(request: Request, context: RouteContext) {
     const requestRow = await new sql.Request(transaction)
       .input("requestId", sql.BigInt, requestId)
       .query(`
-        SELECT SmsTopUpRequestId, SmsWalletId, TenantId, AmountToman, Status
+        SELECT CONVERT(VARCHAR(30), SmsTopUpRequestId) AS SmsTopUpRequestId,
+               CONVERT(VARCHAR(30), SmsWalletId) AS SmsWalletId,
+               CONVERT(VARCHAR(30), TenantId) AS TenantId,
+               CONVERT(VARCHAR(30), AmountToman) AS AmountToman, Status
         FROM dbo.SmsTopUpRequests WITH (UPDLOCK, HOLDLOCK)
         WHERE SmsTopUpRequestId = @requestId;
       `);
