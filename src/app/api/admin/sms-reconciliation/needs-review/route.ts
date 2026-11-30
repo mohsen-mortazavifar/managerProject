@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function getTaskFlowConfig() {
-  const baseUrl = process.env.TASKFLOW_API_URL?.trim().replace(/\\/+$/, "");
+  const baseUrl = process.env.TASKFLOW_API_URL?.trim().replace(/\/+$/, "");
   const apiKey = process.env.TASKFLOW_API_KEY?.trim();
   if (!baseUrl || !apiKey) throw new Error("TASKFLOW_API_URL and TASKFLOW_API_KEY must be configured.");
   const url = new URL(baseUrl);
