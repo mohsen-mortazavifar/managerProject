@@ -252,6 +252,14 @@ BEGIN
                OR @ExistingAmount <> @AmountToman
                 THROW 51107, 'SMS wallet reservation idempotency key was reused with different input.', 1;
 
+            IF EXISTS
+            (
+                SELECT 1 FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK)
+                WHERE ReservationId = @ReservationId
+                  AND TransactionType IN (N'Capture', N'Release')
+            )
+                THROW 51111, 'SMS wallet reservation has already been finalized and cannot be reused.', 1;
+
             COMMIT TRANSACTION;
             SELECT CAST(1 AS BIT) AS Success, @ExistingTransactionId AS WalletTransactionId,
                    CAST(NULL AS NVARCHAR(50)) AS ErrorCode;
