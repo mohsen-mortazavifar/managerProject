@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     const pool = await getSqlPool();
     const result = await pool.request()
       .input("status", sql.NVarChar(20), status)
-      .query(\`
+      .query(`
         SELECT TOP (200)
           CONVERT(VARCHAR(30), r.SmsTopUpRequestId) AS SmsTopUpRequestId,
           CONVERT(VARCHAR(30), r.TenantId) AS TenantId, t.Name AS TenantName, t.Code AS TenantCode,
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
         WHERE (@status = N'All' OR r.Status = @status)
         ORDER BY CASE WHEN r.Status = N'Pending' THEN 0 ELSE 1 END,
                  r.CreatedAt DESC, r.SmsTopUpRequestId DESC;
-      \`);
+      `);
     return NextResponse.json({
       requests: result.recordset.map(row => ({ ...row, amountToman: String(row.AmountToman) })),
     }, { headers: { "Cache-Control": "no-store" } });
