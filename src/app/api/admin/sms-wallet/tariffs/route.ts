@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 
   try {
     const pool = await getSqlPool();
-    const result = await pool.request().query(\`
+    const result = await pool.request().query(`
       SELECT N'Base' AS Scope, CAST(NULL AS BIGINT) AS TenantId,
              Encoding, CONVERT(VARCHAR(30), PricePerSegmentToman) AS PricePerSegmentToman, Version, ValidFrom, ValidTo
       FROM dbo.SmsBaseTariffs
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       SELECT N'Tenant', TenantId, Encoding, CONVERT(VARCHAR(30), PricePerSegmentToman) AS PricePerSegmentToman, Version, ValidFrom, ValidTo
       FROM dbo.SmsTenantTariffs
       ORDER BY ValidFrom DESC;
-    \`);
+    `);
     return NextResponse.json({
       tariffs: result.recordset.map(row => ({
         ...row,
@@ -71,19 +71,19 @@ export async function POST(request: Request) {
     if (scope === "Base") {
       await new sql.Request(transaction)
         .input("encoding", sql.NVarChar(10), encoding)
-        .query(\`
+        .query(`
           UPDATE dbo.SmsBaseTariffs
           SET ValidTo = SYSUTCDATETIME()
           WHERE Encoding = @encoding AND ValidTo IS NULL;
-        \`);
+        `);
       await new sql.Request(transaction)
         .input("encoding", sql.NVarChar(10), encoding)
         .input("price", sql.BigInt, priceText)
         .input("version", sql.NVarChar(50), version)
-        .query(\`
+        .query(`
           INSERT dbo.SmsBaseTariffs(Encoding, PricePerSegmentToman, Version, ValidFrom)
           VALUES(@encoding, @price, @version, SYSUTCDATETIME());
-        \`);
+        `);
     } else {
       const tenantId = input.tenantId as string;
       const tenant = await new sql.Request(transaction)
@@ -96,22 +96,22 @@ export async function POST(request: Request) {
       await new sql.Request(transaction)
         .input("tenantId", sql.BigInt, tenantId)
         .input("encoding", sql.NVarChar(10), encoding)
-        .query(\`
+        .query(`
           UPDATE dbo.SmsTenantTariffs
           SET ValidTo = SYSUTCDATETIME()
           WHERE TenantId = @tenantId AND Encoding = @encoding AND ValidTo IS NULL;
-        \`);
+        `);
       await new sql.Request(transaction)
         .input("tenantId", sql.BigInt, tenantId)
         .input("encoding", sql.NVarChar(10), encoding)
         .input("price", sql.BigInt, priceText)
         .input("version", sql.NVarChar(50), version)
         .input("actorId", sql.BigInt, auth.user.userId)
-        .query(\`
+        .query(`
           INSERT dbo.SmsTenantTariffs
             (TenantId, Encoding, PricePerSegmentToman, Version, ValidFrom, ChangedByUserId)
           VALUES(@tenantId, @encoding, @price, @version, SYSUTCDATETIME(), @actorId);
-        \`);
+        `);
     }
 
     await transaction.commit();
