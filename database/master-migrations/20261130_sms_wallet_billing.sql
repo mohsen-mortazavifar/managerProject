@@ -88,6 +88,7 @@ BEGIN
         TenantId BIGINT NOT NULL,
         AmountToman BIGINT NOT NULL,
         TrackingNumber NVARCHAR(100) NULL,
+        IdempotencyKey NVARCHAR(200) NOT NULL,
         ReceiptFileKey NVARCHAR(500) NULL,
         Status NVARCHAR(20) NOT NULL CONSTRAINT DF_SmsTopUpRequests_Status DEFAULT(N'Pending'),
         TenantDescription NVARCHAR(500) NULL,
@@ -103,6 +104,8 @@ BEGIN
         CONSTRAINT CK_SmsTopUpRequests_Amount CHECK(AmountToman > 0),
         CONSTRAINT CK_SmsTopUpRequests_Status CHECK(Status IN(N'Pending',N'Approved',N'Rejected',N'Cancelled'))
     );
+    CREATE UNIQUE INDEX UX_SmsTopUpRequests_Tenant_Idempotency
+        ON dbo.SmsTopUpRequests(TenantId, IdempotencyKey);
     CREATE INDEX IX_SmsTopUpRequests_Status_Created
         ON dbo.SmsTopUpRequests(Status, CreatedAt DESC, SmsTopUpRequestId DESC)
         INCLUDE(TenantId, AmountToman);
