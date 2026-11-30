@@ -202,14 +202,28 @@ BEGIN
                 @AvailableBonus BIGINT,
                 @PaidReserve BIGINT,
                 @BonusReserve BIGINT,
-                @ExistingTransactionId BIGINT;
+                @ExistingTransactionId BIGINT,
+                @ExistingTenantId BIGINT,
+                @ExistingMessageId BIGINT,
+                @ExistingReservationId UNIQUEIDENTIFIER,
+                @ExistingAmount BIGINT;
 
-        SELECT @ExistingTransactionId = SmsWalletTransactionId
+        SELECT @ExistingTransactionId = SmsWalletTransactionId,
+               @ExistingTenantId = TenantId,
+               @ExistingMessageId = TaskFlowSmsMessageId,
+               @ExistingReservationId = ReservationId,
+               @ExistingAmount = AmountToman
         FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK)
         WHERE IdempotencyKey = @IdempotencyKey;
 
         IF @ExistingTransactionId IS NOT NULL
         BEGIN
+            IF @ExistingTenantId <> @TenantId
+               OR @ExistingMessageId <> @TaskFlowSmsMessageId
+               OR @ExistingReservationId <> @ReservationId
+               OR @ExistingAmount <> @AmountToman
+                THROW 51107, 'SMS wallet reservation idempotency key was reused with different input.', 1;
+
             COMMIT TRANSACTION;
             SELECT CAST(1 AS BIT) AS Success, @ExistingTransactionId AS WalletTransactionId,
                    CAST(NULL AS NVARCHAR(50)) AS ErrorCode;
@@ -295,14 +309,21 @@ BEGIN
                 @PaidReserved BIGINT,
                 @BonusReserved BIGINT,
                 @AmountToman BIGINT,
-                @ExistingTransactionId BIGINT;
+                @ExistingTransactionId BIGINT,
+                @ExistingReservationId UNIQUEIDENTIFIER,
+                @ExistingType NVARCHAR(30);
 
-        SELECT @ExistingTransactionId = SmsWalletTransactionId
+        SELECT @ExistingTransactionId = SmsWalletTransactionId,
+               @ExistingReservationId = ReservationId,
+               @ExistingType = TransactionType
         FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK)
         WHERE IdempotencyKey = @IdempotencyKey;
 
         IF @ExistingTransactionId IS NOT NULL
         BEGIN
+            IF @ExistingReservationId <> @ReservationId OR @ExistingType <> @Action
+                THROW 51108, 'SMS wallet finalization idempotency key was reused with different input.', 1;
+
             COMMIT TRANSACTION;
             SELECT CAST(1 AS BIT) AS Success, @ExistingTransactionId AS WalletTransactionId;
             RETURN;
