@@ -176,6 +176,8 @@ BEGIN
     CREATE INDEX IX_SmsBaseTariffs_Active
         ON dbo.SmsBaseTariffs(Encoding, ValidFrom DESC, ValidTo)
         INCLUDE(PricePerSegmentToman, Version);
+    CREATE UNIQUE INDEX UX_SmsBaseTariffs_OneOpenVersion
+        ON dbo.SmsBaseTariffs(Encoding) WHERE ValidTo IS NULL;
 END;
 
 IF OBJECT_ID(N'dbo.SmsTenantTariffs', N'U') IS NULL
@@ -199,6 +201,8 @@ BEGIN
     CREATE INDEX IX_SmsTenantTariffs_Active
         ON dbo.SmsTenantTariffs(TenantId, Encoding, ValidFrom DESC, ValidTo)
         INCLUDE(PricePerSegmentToman, Version);
+    CREATE UNIQUE INDEX UX_SmsTenantTariffs_OneOpenVersion
+        ON dbo.SmsTenantTariffs(TenantId, Encoding) WHERE ValidTo IS NULL;
 END;
 
 COMMIT TRANSACTION;
