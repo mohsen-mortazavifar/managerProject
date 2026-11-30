@@ -26,4 +26,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Build
+        env:
+          BaseUrl: https://build-only.invalid
+          SendPath: /api/v2/message/send
+          ApiKey: build-only-placeholder
+          SMS_NUMBER: "10000000"
+          OTP_SECRET: "build-only-otp-secret-with-at-least-32-bytes"
         run: npm run build -- --webpack
