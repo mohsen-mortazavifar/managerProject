@@ -27,7 +27,7 @@ export async function POST(request: Request, context: Context) {
     const apiKey = process.env.TASKFLOW_API_KEY?.trim();
     if (!baseUrl || !apiKey) throw new Error("TASKFLOW_API_URL and TASKFLOW_API_KEY must be configured.");
 
-    const target = new URL(\`/api/sms/reconciliation/\${encodeURIComponent(smsMessageId)}\`, baseUrl);
+    const target = new URL("/api/sms/reconciliation/" + encodeURIComponent(smsMessageId), baseUrl);
     if (process.env.NODE_ENV === "production" && target.protocol !== "https:")
       throw new Error("TASKFLOW_API_URL must use HTTPS in production.");
 
