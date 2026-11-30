@@ -178,4 +178,224 @@ BEGIN
 END;
 
 COMMIT TRANSACTION;
+
+GO
+CREATE OR ALTER PROCEDURE dbo.usp_SmsWallet_Reserve
+    @TenantId BIGINT,
+    @TaskFlowSmsMessageId BIGINT,
+    @ReservationId UNIQUEIDENTIFIER,
+    @AmountToman BIGINT,
+    @IdempotencyKey NVARCHAR(200),
+    @CreatedByUserId BIGINT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @AmountToman <= 0
+        THROW 51101, 'SMS reservation amount must be greater than zero.', 1;
+
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        DECLARE @SmsWalletId BIGINT,
+                @AvailablePaid BIGINT,
+                @AvailableBonus BIGINT,
+                @PaidReserve BIGINT,
+                @BonusReserve BIGINT,
+                @ExistingTransactionId BIGINT;
+
+        SELECT @ExistingTransactionId = SmsWalletTransactionId
+        FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK)
+        WHERE IdempotencyKey = @IdempotencyKey;
+
+        IF @ExistingTransactionId IS NOT NULL
+        BEGIN
+            COMMIT TRANSACTION;
+            SELECT CAST(1 AS BIT) AS Success, @ExistingTransactionId AS WalletTransactionId,
+                   CAST(NULL AS NVARCHAR(50)) AS ErrorCode;
+            RETURN;
+        END;
+
+        SELECT @SmsWalletId = SmsWalletId,
+               @AvailablePaid = PaidBalanceToman - PaidReservedToman,
+               @AvailableBonus = BonusBalanceToman - BonusReservedToman
+        FROM dbo.SmsWallets WITH (UPDLOCK, HOLDLOCK)
+        WHERE TenantId = @TenantId AND IsEnabled = 1;
+
+        IF @SmsWalletId IS NULL
+        BEGIN
+            COMMIT TRANSACTION;
+            SELECT CAST(0 AS BIT) AS Success, CAST(NULL AS BIGINT) AS WalletTransactionId,
+                   N'WalletNotFoundOrDisabled' AS ErrorCode;
+            RETURN;
+        END;
+
+        IF @AvailablePaid + @AvailableBonus < @AmountToman
+        BEGIN
+            COMMIT TRANSACTION;
+            SELECT CAST(0 AS BIT) AS Success, CAST(NULL AS BIGINT) AS WalletTransactionId,
+                   N'InsufficientBalance' AS ErrorCode;
+            RETURN;
+        END;
+
+        -- Consume bonus credit first, then paid credit.
+        SET @BonusReserve = CASE WHEN @AvailableBonus >= @AmountToman
+                                 THEN @AmountToman ELSE @AvailableBonus END;
+        SET @PaidReserve = @AmountToman - @BonusReserve;
+
+        UPDATE dbo.SmsWallets
+        SET PaidReservedToman = PaidReservedToman + @PaidReserve,
+            BonusReservedToman = BonusReservedToman + @BonusReserve,
+            UpdatedAt = SYSUTCDATETIME()
+        WHERE SmsWalletId = @SmsWalletId;
+
+        INSERT dbo.SmsWalletTransactions
+        (
+            SmsWalletId, TenantId, TaskFlowSmsMessageId, ReservationId, TransactionType,
+            PaidReservedDeltaToman, BonusReservedDeltaToman, AmountToman,
+            IdempotencyKey, Description, CreatedByUserId
+        )
+        VALUES
+        (
+            @SmsWalletId, @TenantId, @TaskFlowSmsMessageId, @ReservationId, N'Reserve',
+            @PaidReserve, @BonusReserve, @AmountToman,
+            @IdempotencyKey, N'Reserve SMS credit before provider submission.', @CreatedByUserId
+        );
+
+        SET @ExistingTransactionId = SCOPE_IDENTITY();
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS Success, @ExistingTransactionId AS WalletTransactionId,
+               CAST(NULL AS NVARCHAR(50)) AS ErrorCode;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_SmsWallet_FinalizeReservation
+    @ReservationId UNIQUEIDENTIFIER,
+    @Action NVARCHAR(10), -- Capture or Release
+    @IdempotencyKey NVARCHAR(200)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @Action NOT IN (N'Capture', N'Release')
+        THROW 51102, 'SMS wallet reservation action must be Capture or Release.', 1;
+
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        DECLARE @SmsWalletId BIGINT,
+                @TenantId BIGINT,
+                @TaskFlowSmsMessageId BIGINT,
+                @PaidReserved BIGINT,
+                @BonusReserved BIGINT,
+                @AmountToman BIGINT,
+                @ExistingTransactionId BIGINT;
+
+        SELECT @ExistingTransactionId = SmsWalletTransactionId
+        FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK)
+        WHERE IdempotencyKey = @IdempotencyKey;
+
+        IF @ExistingTransactionId IS NOT NULL
+        BEGIN
+            COMMIT TRANSACTION;
+            SELECT CAST(1 AS BIT) AS Success, @ExistingTransactionId AS WalletTransactionId;
+            RETURN;
+        END;
+
+        SELECT @SmsWalletId = SmsWalletId,
+               @TenantId = TenantId,
+               @TaskFlowSmsMessageId = TaskFlowSmsMessageId,
+               @PaidReserved = PaidReservedDeltaToman,
+               @BonusReserved = BonusReservedDeltaToman,
+               @AmountToman = AmountToman
+        FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK)
+        WHERE ReservationId = @ReservationId AND TransactionType = N'Reserve';
+
+        IF @SmsWalletId IS NULL
+            THROW 51103, 'SMS wallet reservation was not found.', 1;
+
+        IF EXISTS
+        (
+            SELECT 1 FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK)
+            WHERE ReservationId = @ReservationId
+              AND TransactionType IN (N'Capture', N'Release')
+        )
+        BEGIN
+            THROW 51104, 'SMS wallet reservation has already been finalized with another operation.', 1;
+        END;
+
+        IF @Action = N'Capture'
+        BEGIN
+            UPDATE dbo.SmsWallets
+            SET PaidBalanceToman = PaidBalanceToman - @PaidReserved,
+                BonusBalanceToman = BonusBalanceToman - @BonusReserved,
+                PaidReservedToman = PaidReservedToman - @PaidReserved,
+                BonusReservedToman = BonusReservedToman - @BonusReserved,
+                UpdatedAt = SYSUTCDATETIME()
+            WHERE SmsWalletId = @SmsWalletId
+              AND PaidBalanceToman >= @PaidReserved
+              AND BonusBalanceToman >= @BonusReserved
+              AND PaidReservedToman >= @PaidReserved
+              AND BonusReservedToman >= @BonusReserved;
+
+            IF @@ROWCOUNT <> 1
+                THROW 51105, 'SMS wallet balances changed unexpectedly during capture.', 1;
+
+            INSERT dbo.SmsWalletTransactions
+            (
+                SmsWalletId, TenantId, TaskFlowSmsMessageId, ReservationId, TransactionType,
+                PaidBalanceDeltaToman, BonusBalanceDeltaToman,
+                PaidReservedDeltaToman, BonusReservedDeltaToman,
+                AmountToman, IdempotencyKey, Description
+            )
+            VALUES
+            (
+                @SmsWalletId, @TenantId, @TaskFlowSmsMessageId, @ReservationId, N'Capture',
+                -@PaidReserved, -@BonusReserved, -@PaidReserved, -@BonusReserved,
+                @AmountToman, @IdempotencyKey, N'Capture reserved SMS credit after provider acceptance.'
+            );
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.SmsWallets
+            SET PaidReservedToman = PaidReservedToman - @PaidReserved,
+                BonusReservedToman = BonusReservedToman - @BonusReserved,
+                UpdatedAt = SYSUTCDATETIME()
+            WHERE SmsWalletId = @SmsWalletId
+              AND PaidReservedToman >= @PaidReserved
+              AND BonusReservedToman >= @BonusReserved;
+
+            IF @@ROWCOUNT <> 1
+                THROW 51106, 'SMS wallet reservation balances changed unexpectedly during release.', 1;
+
+            INSERT dbo.SmsWalletTransactions
+            (
+                SmsWalletId, TenantId, TaskFlowSmsMessageId, ReservationId, TransactionType,
+                PaidReservedDeltaToman, BonusReservedDeltaToman,
+                AmountToman, IdempotencyKey, Description
+            )
+            VALUES
+            (
+                @SmsWalletId, @TenantId, @TaskFlowSmsMessageId, @ReservationId, N'Release',
+                -@PaidReserved, -@BonusReserved,
+                @AmountToman, @IdempotencyKey, N'Release reserved SMS credit after confirmed provider rejection.'
+            );
+        END;
+
+        SET @ExistingTransactionId = SCOPE_IDENTITY();
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS Success, @ExistingTransactionId AS WalletTransactionId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
 GO
