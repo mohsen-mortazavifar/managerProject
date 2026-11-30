@@ -43,7 +43,7 @@ BEGIN
         SmsWalletTransactionId BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_SmsWalletTransactions PRIMARY KEY,
         SmsWalletId BIGINT NOT NULL,
         TenantId BIGINT NOT NULL,
-        MessageId BIGINT NULL,
+        TaskFlowSmsMessageId BIGINT NULL,
         ReservationId UNIQUEIDENTIFIER NULL,
         TransactionType NVARCHAR(30) NOT NULL,
         PaidBalanceDeltaToman BIGINT NOT NULL CONSTRAINT DF_SmsWalletTransactions_PaidDelta DEFAULT(0),
@@ -70,10 +70,10 @@ BEGIN
     );
     CREATE INDEX IX_SmsWalletTransactions_Tenant_Created
         ON dbo.SmsWalletTransactions(TenantId, CreatedAt DESC, SmsWalletTransactionId DESC)
-        INCLUDE(TransactionType, MessageId, AmountToman);
-    CREATE INDEX IX_SmsWalletTransactions_Message
-        ON dbo.SmsWalletTransactions(TenantId, MessageId, SmsWalletTransactionId)
-        WHERE MessageId IS NOT NULL;
+        INCLUDE(TransactionType, TaskFlowSmsMessageId, AmountToman);
+    CREATE INDEX IX_SmsWalletTransactions_TaskFlowMessage
+        ON dbo.SmsWalletTransactions(TenantId, TaskFlowSmsMessageId, SmsWalletTransactionId)
+        WHERE TaskFlowSmsMessageId IS NOT NULL;
     CREATE INDEX IX_SmsWalletTransactions_Reservation
         ON dbo.SmsWalletTransactions(ReservationId, SmsWalletTransactionId)
         WHERE ReservationId IS NOT NULL;
