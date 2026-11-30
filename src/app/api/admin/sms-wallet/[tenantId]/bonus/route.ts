@@ -38,12 +38,19 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const existing = await new sql.Request(transaction)
       .input("idempotencyKey", sql.NVarChar(200), idempotencyKey)
-      .query("SELECT SmsWalletTransactionId FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK) WHERE IdempotencyKey=@idempotencyKey;");
+      .query("SELECT CONVERT(VARCHAR(30), SmsWalletTransactionId) AS SmsWalletTransactionId,
+                 TenantId, TransactionType, CONVERT(VARCHAR(30), AmountToman) AS AmountToman
+          FROM dbo.SmsWalletTransactions WITH (UPDLOCK, HOLDLOCK) WHERE IdempotencyKey=@idempotencyKey;");
     if (existing.recordset[0]) {
+      const row = existing.recordset[0];
+      if (String(row.TenantId) !== tenantId || row.TransactionType !== "Bonus" || String(row.AmountToman) !== amount) {
+        await transaction.rollback();
+        return NextResponse.json({ error: "شناسه یکتای عملیات قبلاً با اطلاعات متفاوت استفاده شده است." }, { status: 409 });
+      }
       await transaction.commit();
       return NextResponse.json({
         success: true,
-        walletTransactionId: String(existing.recordset[0].SmsWalletTransactionId),
+        walletTransactionId: String(row.SmsWalletTransactionId),
         duplicate: true,
       }, { headers: { "Cache-Control": "no-store" } });
     }
