@@ -158,7 +158,7 @@ export default function AdminSmsWalletPage() {
 
   return <main className="tenant-page" dir="rtl">
     <header className="tenant-topbar">
-      <button className="tenant-back" onClick={() => router.push("/admin")}><ArrowRight size={17} /> پنل مدیریت</button>
+      <button className="tenant-back" onClick={() => router.push("/")}><ArrowRight size={17} /> پنل مدیریت</button>
       <div className="tenant-brand"><span>RM</span><strong>مدیریت کیف پول پیامک</strong></div>
       <div className="sms-admin-actions">
         <button className="tenant-back" onClick={() => router.push("/admin/sms-reconciliation")}>تطبیق ارسال‌ها</button>
