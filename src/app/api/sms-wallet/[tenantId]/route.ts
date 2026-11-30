@@ -44,20 +44,28 @@ export async function GET(request: Request, context: RouteContext) {
 
     const [wallet, transactions, topups] = await Promise.all([
       pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
-        SELECT SmsWalletId, PaidBalanceToman, BonusBalanceToman,
-               PaidReservedToman, BonusReservedToman, IsEnabled, UpdatedAt
+        SELECT CONVERT(VARCHAR(30), SmsWalletId) AS SmsWalletId,
+               CONVERT(VARCHAR(30), PaidBalanceToman) AS PaidBalanceToman,
+               CONVERT(VARCHAR(30), BonusBalanceToman) AS BonusBalanceToman,
+               CONVERT(VARCHAR(30), PaidReservedToman) AS PaidReservedToman,
+               CONVERT(VARCHAR(30), BonusReservedToman) AS BonusReservedToman,
+               IsEnabled, UpdatedAt
         FROM dbo.SmsWallets WHERE TenantId = @tenantId;
       \`),
       pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
-        SELECT TOP (50) SmsWalletTransactionId, TaskFlowSmsMessageId,
-               TransactionType, AmountToman, PaidBalanceDeltaToman,
-               BonusBalanceDeltaToman, Description, CreatedAt
+        SELECT TOP (50) CONVERT(VARCHAR(30), SmsWalletTransactionId) AS SmsWalletTransactionId,
+               CONVERT(VARCHAR(30), TaskFlowSmsMessageId) AS TaskFlowSmsMessageId,
+               TransactionType, CONVERT(VARCHAR(30), AmountToman) AS AmountToman,
+               CONVERT(VARCHAR(30), PaidBalanceDeltaToman) AS PaidBalanceDeltaToman,
+               CONVERT(VARCHAR(30), BonusBalanceDeltaToman) AS BonusBalanceDeltaToman,
+               Description, CreatedAt
         FROM dbo.SmsWalletTransactions
         WHERE TenantId = @tenantId
         ORDER BY CreatedAt DESC, SmsWalletTransactionId DESC;
       \`),
       pool.request().input("tenantId", sql.BigInt, tenantId).query(\`
-        SELECT TOP (20) SmsTopUpRequestId, AmountToman, TrackingNumber,
+        SELECT TOP (20) CONVERT(VARCHAR(30), SmsTopUpRequestId) AS SmsTopUpRequestId,
+               CONVERT(VARCHAR(30), AmountToman) AS AmountToman, TrackingNumber,
                Status, TenantDescription, AdminDescription, CreatedAt, DecidedAt
         FROM dbo.SmsTopUpRequests
         WHERE TenantId = @tenantId
