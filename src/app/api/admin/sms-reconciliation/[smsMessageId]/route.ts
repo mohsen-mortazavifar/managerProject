@@ -15,7 +15,7 @@ export async function POST(request: Request, context: Context) {
   if (!auth.ok) return auth.response;
 
   const { smsMessageId } = await context.params;
-  if (!/^[1-9]\\d{0,18}$/.test(smsMessageId))
+  if (!/^[1-9]\d{0,18}$/.test(smsMessageId))
     return NextResponse.json({ error: "شناسه پیامک معتبر نیست." }, { status: 400 });
 
   const body = await request.json().catch(() => null);
@@ -23,11 +23,11 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: "اطلاعات تعیین تکلیف معتبر نیست." }, { status: 400 });
 
   try {
-    const baseUrl = process.env.TASKFLOW_API_URL?.trim().replace(/\\/+$/, "");
+    const baseUrl = process.env.TASKFLOW_API_URL?.trim().replace(/\/+$/, "");
     const apiKey = process.env.TASKFLOW_API_KEY?.trim();
     if (!baseUrl || !apiKey) throw new Error("TASKFLOW_API_URL and TASKFLOW_API_KEY must be configured.");
 
-    const target = new URL(`/api/sms/reconciliation/${encodeURIComponent(smsMessageId)}`, baseUrl);
+    const target = new URL(\`/api/sms/reconciliation/\${encodeURIComponent(smsMessageId)}\`, baseUrl);
     if (process.env.NODE_ENV === "production" && target.protocol !== "https:")
       throw new Error("TASKFLOW_API_URL must use HTTPS in production.");
 
