@@ -49,6 +49,7 @@ export default function AdminSmsWalletPage() {
   const [bonusTenantId, setBonusTenantId] = useState("");
   const [bonusAmount, setBonusAmount] = useState("");
   const [bonusDescription, setBonusDescription] = useState("");
+  const [bonusIdempotencyKey, setBonusIdempotencyKey] = useState("");
 
   const load = useCallback(async () => {
     const accessToken = getAccessToken();
@@ -132,6 +133,8 @@ export default function AdminSmsWalletPage() {
       setError("شناسه تعمیرگاه یا مبلغ اعتبار هدیه معتبر نیست.");
       return;
     }
+    const requestKey = bonusIdempotencyKey || `admin-${crypto.randomUUID()}`;
+    setBonusIdempotencyKey(requestKey);
     setBusy("bonus"); setError(""); setNotice("");
     try {
       const response = await fetch(`/api/admin/sms-wallet/\${bonusTenantId}/bonus`, {
@@ -145,7 +148,7 @@ export default function AdminSmsWalletPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "اعطای اعتبار هدیه ناموفق بود.");
-      setBonusAmount(""); setBonusDescription("");
+      setBonusAmount(""); setBonusDescription(""); setBonusIdempotencyKey("");
       setNotice("اعتبار هدیه با موفقیت ثبت شد.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "اعطای اعتبار هدیه ناموفق بود.");
@@ -209,13 +212,13 @@ export default function AdminSmsWalletPage() {
         <form onSubmit={grantBonus} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
           <div className="flex items-center gap-2"><Gift size={18} /><h2 className="text-sm font-bold">اعطای اعتبار هدیه</h2></div>
           <label className="block text-xs">شناسه Tenant
-            <input value={bonusTenantId} onChange={e => setBonusTenantId(e.target.value)} inputMode="numeric" className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" required />
+            <input value={bonusTenantId} onChange={e => { setBonusTenantId(e.target.value); setBonusIdempotencyKey(""); }} inputMode="numeric" className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" required />
           </label>
           <label className="block text-xs">مبلغ هدیه (تومان)
-            <input value={bonusAmount} onChange={e => setBonusAmount(e.target.value)} inputMode="numeric" className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" required />
+            <input value={bonusAmount} onChange={e => { setBonusAmount(e.target.value); setBonusIdempotencyKey(""); }} inputMode="numeric" className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" required />
           </label>
           <label className="block text-xs">توضیحات
-            <textarea value={bonusDescription} onChange={e => setBonusDescription(e.target.value)} maxLength={500} rows={2} className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" />
+            <textarea value={bonusDescription} onChange={e => { setBonusDescription(e.target.value); setBonusIdempotencyKey(""); }} maxLength={500} rows={2} className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" />
           </label>
           <button disabled={busy === "bonus"} className="tenant-primary">{busy === "bonus" ? "در حال ثبت..." : "ثبت اعتبار هدیه"}</button>
         </form>
