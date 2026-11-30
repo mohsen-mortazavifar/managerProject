@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireSystemAdmin } from "@/lib/auth/guard";
 
@@ -5,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function getTaskFlowConfig() {
-  const baseUrl = process.env.TASKFLOW_API_URL?.trim().replace(/\/+$/, "");
+  const baseUrl = process.env.TASKFLOW_API_URL?.trim().replace(/\\/+$/, "");
   const apiKey = process.env.TASKFLOW_API_KEY?.trim();
   if (!baseUrl || !apiKey) throw new Error("TASKFLOW_API_URL and TASKFLOW_API_KEY must be configured.");
   const url = new URL(baseUrl);
@@ -14,15 +15,22 @@ function getTaskFlowConfig() {
   return { baseUrl, apiKey };
 }
 
-async function forwardTaskFlowResponse(response: Response) {
+function keyFingerprint(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex").slice(0, 12);
+}
+
+async function forwardTaskFlowResponse(response: Response, apiKeyFingerprint: string) {
   const data = await response.json().catch(() => ({ error: "TaskFlow returned an invalid response." }));
 
-  // A 401 from TaskFlow means the server-to-server credential failed.
-  // It must not be interpreted by the browser as an expired administrator session.
-  if (response.status === 401) {
-    console.error("TaskFlow rejected the managerProject service credential.");
+  // Upstream authentication/authorization failures are service-to-service errors,
+  // not failures of the administrator's own session.
+  if (response.status === 401 || response.status === 403) {
+    console.error("TaskFlow rejected managerProject service credentials.", {
+      upstreamStatus: response.status,
+      apiKeyFingerprint,
+    });
     return NextResponse.json(
-      { error: "احراز هویت ارتباط با TaskFlow ناموفق است. تنظیمات کلید سرویس را بررسی کنید." },
+      { error: "ارتباط امن با TaskFlow احراز هویت نشد. مقدار کلید سرویس دو برنامه را بررسی کنید." },
       { status: 502, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -47,7 +55,7 @@ export async function GET(request: Request) {
       cache: "no-store",
       signal: AbortSignal.timeout(15000),
     });
-    return await forwardTaskFlowResponse(response);
+    return await forwardTaskFlowResponse(response, keyFingerprint(apiKey));
   } catch (error) {
     console.error("GET ambiguous SMS reconciliation queue failed", error);
     return NextResponse.json({ error: "ارتباط با TaskFlow برقرار نشد. تنظیمات اتصال را بررسی کنید." }, { status: 503 });
