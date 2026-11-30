@@ -80,6 +80,21 @@ BEGIN
         WHERE ReservationId IS NOT NULL;
 END;
 
+
+GO
+IF OBJECT_ID(N'dbo.trg_SmsWalletTransactions_Immutable', N'TR') IS NULL
+    EXEC(N'
+        CREATE TRIGGER dbo.trg_SmsWalletTransactions_Immutable
+        ON dbo.SmsWalletTransactions
+        INSTEAD OF UPDATE, DELETE
+        AS
+        BEGIN
+            SET NOCOUNT ON;
+            THROW 51109, ''SmsWalletTransactions is append-only. Record a reversal or adjustment instead.'', 1;
+        END;
+    ');
+GO
+
 IF OBJECT_ID(N'dbo.SmsTopUpRequests', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.SmsTopUpRequests
