@@ -14,11 +14,11 @@
 2. Execute `database/master-migrations/20261130_sms_wallet_billing.sql` manually against Repair_Master. The managerProject master-migration directory is not currently run by the tenant migration worker.
 3. Execute `database/master-migrations/20261201_sms_wallet_ambiguous_capture.sql` against Repair_Master before deploying the matching TaskFlow Worker; it adds the audited finalization parameter required by the ambiguous-submission billing policy.
 4. Execute `database/master-migrations/20261201_sms_topup_receipts.sql` against Repair_Master to enable receipt attachments.
-4. Configure base tariffs for both GSM7 and UCS2 through /admin/sms-wallet. No monetary tariff is seeded automatically.
-5. Apply TaskFlow central migrations 012 and 013 in order against the central TaskFlow database.
-6. Deploy the matching TaskFlow Worker build with TenantRegistry:ConnectionString pointing to Repair_Master and SmsBilling:Enabled=false.
-7. Create a funded test wallet using a manual top-up request or a bonus credit. Test reservation, capture, release, insufficient balance, retry and manual reconciliation.
-8. Only after successful end-to-end tests, set SmsBilling:Enabled=true and restart the Worker.
+5. Configure base tariffs for both GSM7 and UCS2 through /admin/sms-wallet. No monetary tariff is seeded automatically.
+6. Apply TaskFlow central migrations 012 and 013 in order against the central TaskFlow database.
+7. Deploy the matching TaskFlow Worker build with TenantRegistry:ConnectionString pointing to Repair_Master and SmsBilling:Enabled=false.
+8. Create a funded test wallet using a manual top-up request or a bonus credit. Test reservation, capture, release, insufficient balance, retry and manual reconciliation.
+9. Only after successful end-to-end tests, set SmsBilling:Enabled=true and restart the Worker.
 
 ## Financial rules
 
