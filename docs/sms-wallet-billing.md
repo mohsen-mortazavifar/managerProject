@@ -30,7 +30,7 @@
 - Each send attempt has its own reservation ID. A definitive rejection releases that attempt; an explicitly requeued message receives a fresh reservation ID only when it is a genuinely new send attempt.
 - An insufficient-balance send is retried by a background service after wallet funds become available. The same logical SmsMessageId is retained; a new Job and idempotency key are created transactionally. Automatic requeue is bounded to 10 attempts and never applies to ambiguous provider submissions.
 - Actual provider cost remains NULL unless imported from a verified ParsGreen statement/invoice or other authoritative settlement source. The import endpoint requires a source and reference and rejects conflicting second imports; it does not calculate cost from the tenant tariff.
-- Ambiguous submissions can be reviewed through the internal TaskFlow API. A manual decision requires evidence and causes the existing wallet reconciliation worker to capture or release the held reservation.
+- Every TaskFlow `SubmissionState=4` submission is automatically captured by the wallet reconciliation Worker under the approved billing policy, without requiring a ParsGreen portal lookup. The original SMS remains marked as outcome unknown; capture is a billing decision, not proof of provider acceptance or delivery. A user-initiated resend creates a separate SMS attempt and reservation.
 
 ## API endpoints
 
