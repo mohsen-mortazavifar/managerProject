@@ -46,7 +46,7 @@ export async function GET(request: Request, context: RouteContext) {
         FROM dbo.SmsWallets WHERE TenantId = @tenantId;
       `),
       pool.request().input("tenantId", sql.BigInt, tenantId).query(`
-        SELECT TOP (50) CONVERT(VARCHAR(30), SmsWalletTransactionId) AS SmsWalletTransactionId,
+        SELECT TOP (20) CONVERT(VARCHAR(30), SmsWalletTransactionId) AS SmsWalletTransactionId,
                CONVERT(VARCHAR(30), TaskFlowSmsMessageId) AS TaskFlowSmsMessageId,
                TransactionType, CONVERT(VARCHAR(30), AmountToman) AS AmountToman,
                CONVERT(VARCHAR(30), PaidBalanceDeltaToman) AS PaidBalanceDeltaToman,
@@ -57,7 +57,7 @@ export async function GET(request: Request, context: RouteContext) {
         ORDER BY CreatedAt DESC, SmsWalletTransactionId DESC;
       `),
       pool.request().input("tenantId", sql.BigInt, tenantId).query(`
-        SELECT TOP (20) CONVERT(VARCHAR(30), SmsTopUpRequestId) AS SmsTopUpRequestId,
+        SELECT TOP (10) CONVERT(VARCHAR(30), SmsTopUpRequestId) AS SmsTopUpRequestId,
                CONVERT(VARCHAR(30), AmountToman) AS AmountToman, TrackingNumber,
                Status, TenantDescription, AdminDescription, CreatedAt, DecidedAt
         FROM dbo.SmsTopUpRequests
