@@ -331,7 +331,8 @@ GO
 CREATE OR ALTER PROCEDURE dbo.usp_SmsWallet_FinalizeReservation
     @ReservationId UNIQUEIDENTIFIER,
     @Action NVARCHAR(10), -- Capture or Release
-    @IdempotencyKey NVARCHAR(200)
+    @IdempotencyKey NVARCHAR(200),
+    @Description NVARCHAR(500) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -418,7 +419,8 @@ BEGIN
             (
                 @SmsWalletId, @TenantId, @TaskFlowSmsMessageId, @ReservationId, N'Capture',
                 -@PaidReserved, -@BonusReserved, -@PaidReserved, -@BonusReserved,
-                @AmountToman, @IdempotencyKey, N'Capture reserved SMS credit after provider acceptance.'
+                @AmountToman, @IdempotencyKey,
+                COALESCE(@Description, N'Capture reserved SMS credit after provider acceptance.')
             );
         END
         ELSE
