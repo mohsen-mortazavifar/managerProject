@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const kind = params.get("kind") as CatalogKind | null;
   const search = (params.get("q") ?? "").trim().slice(0, 100);
-  if (!kind || !["types", "brands", "models", "colors"].includes(kind)) {
+  if (!kind || !["types", "brands", "models", "colors", "faults"].includes(kind)) {
     return json({ error: "پارامتر kind نامعتبر است." }, 400);
   }
 
