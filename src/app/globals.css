@@ -367,3 +367,57 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 560px) { .users-role-select { width: 100%; min-width: 130px; } }
 
 .users-invite-link .users-primary, .users-invite-link .users-toggle { min-height: 32px; padding: 0 10px; font-size: 11px; }
+
+
+/* SMS administration pages: shared responsive visual system */
+.sms-admin-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.sms-admin-card { min-width:0; padding:20px; border:1px solid #e7ebf2; border-radius:14px; background:#fff; box-shadow:0 5px 18px #25365a08; }
+.sms-admin-card > h2, .sms-admin-form h2 { margin:0 0 15px; color:#26344d; font-size:14px; font-weight:800; }
+.sms-admin-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.sms-admin-form { display:flex; flex-direction:column; gap:14px; }
+.sms-admin-form label { display:block; min-width:0; color:#53617a; font-size:11px; font-weight:700; line-height:1.8; }
+.sms-admin-form input, .sms-admin-form select, .sms-admin-form textarea, .sms-admin-input { display:block; width:100%; min-width:0; min-height:42px; margin-top:6px; padding:9px 11px; border:1px solid #e1e7f0; border-radius:9px; outline:0; background:#fff; color:#26344d; font:inherit; font-size:12px; }
+.sms-admin-form textarea { min-height:82px; resize:vertical; }
+.sms-admin-form input:focus, .sms-admin-form select:focus, .sms-admin-form textarea:focus, .sms-admin-input:focus { border-color:#8296ef; box-shadow:0 0 0 3px #526ee714; }
+.sms-admin-form .tenant-primary { align-self:flex-start; min-width:150px; margin-top:2px; }
+.sms-request-list { display:grid; gap:12px; }
+.sms-request-card, .sms-review-card { min-width:0; padding:17px; border:1px solid #e8edf4; border-radius:12px; background:#fff; }
+.sms-request-card p, .sms-review-card p { line-height:1.9; }
+.sms-review-card { display:grid; gap:14px; box-shadow:0 5px 18px #25365a08; }
+.sms-reconciliation-content { padding-top:22px; }
+.sms-reconciliation-topbar { position:relative; min-height:76px; margin:0 -24px 20px; padding:12px 24px; gap:16px; }
+.sms-reconciliation-brand { min-width:0; }
+.sms-reconciliation-brand > div { min-width:0; }
+.sms-reconciliation-brand h1 { margin:0; color:#26344d; font-size:16px; font-weight:800; }
+.sms-reconciliation-brand p { margin:5px 0 0; color:#8290a5; font-size:11px; line-height:1.8; }
+.sms-reconciliation-mark { display:grid; place-items:center; flex:0 0 38px; width:38px!important; height:38px!important; border-radius:11px; background:#fff4df; color:#a87420; font-size:11px!important; font-weight:800; }
+.sms-reconciliation-warning { margin:0 0 16px; padding:14px 16px; border:1px solid #f1dfb8; border-radius:11px; background:#fff9eb; color:#80601f; font-size:11px; line-height:2; }
+.sms-review-meta { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:11px 13px; border-radius:9px; background:#f7f9fc; color:#66738a; font-size:11px; }
+.sms-review-message { margin:0; padding:14px; border:1px solid #edf0f5; border-radius:10px; background:#f8f9fc; color:#34415a; font-size:12px; line-height:2; white-space:pre-wrap; overflow-wrap:anywhere; }
+.sms-decision-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.sms-decision-accept, .sms-decision-reject { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:0 14px; border-radius:9px; font-size:11px; font-weight:750; transition:filter .15s ease; }
+.sms-decision-accept { border:1px solid #197a5b; background:#218363; color:#fff; }
+.sms-decision-reject { border:1px solid #f0d0d0; background:#fff5f5; color:#a33e3e; }
+.sms-decision-accept:hover, .sms-decision-reject:hover { filter:brightness(.97); }
+.sms-decision-accept:disabled, .sms-decision-reject:disabled { opacity:.5; cursor:wait; }
+.sms-admin-actions button:disabled { opacity:.55; cursor:wait; }
+@media (max-width:760px) {
+  .sms-admin-grid { grid-template-columns:minmax(0,1fr); }
+  .sms-admin-card { padding:15px; }
+  .sms-admin-form .tenant-primary { width:100%; }
+  .sms-review-meta { grid-template-columns:minmax(0,1fr); gap:7px; }
+  .sms-decision-actions { display:grid; grid-template-columns:minmax(0,1fr); }
+  .sms-decision-actions button { width:100%; }
+  .sms-reconciliation-topbar { align-items:flex-start; flex-direction:column; margin:0 -13px 18px; padding:13px; }
+  .sms-reconciliation-topbar .sms-admin-actions { width:100%; justify-content:stretch; }
+  .sms-reconciliation-topbar .sms-admin-actions button { flex:1; }
+  .sms-admin-actions { width:100%; }
+  .tenant-topbar:has(.sms-admin-actions) { flex-wrap:wrap; min-height:auto; padding-top:12px; padding-bottom:12px; gap:10px; }
+  .tenant-topbar:has(.sms-admin-actions) > .tenant-brand { flex:1 1 100%; }
+  .sms-request-card { padding:13px; }
+}
+@media (max-width:420px) {
+  .sms-admin-actions button { min-height:35px; padding:0 8px; font-size:10px; }
+  .sms-admin-form .grid { grid-template-columns:minmax(0,1fr); }
+  .sms-admin-form .tenant-primary { width:100%; }
+}

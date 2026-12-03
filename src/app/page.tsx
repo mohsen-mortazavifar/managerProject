@@ -21,6 +21,8 @@ import {
   ShieldCheck,
   ShoppingCart,
   Users,
+  Wallet,
+  ShieldAlert,
   X,
 } from "lucide-react";
 
@@ -36,6 +38,8 @@ const navigation = [
   { label: "پایگاه‌های داده", icon: Database },
   { label: "گزارش رویدادها", icon: FileClock },
   { label: "گزارش قیمت‌گذاری", icon: CreditCard },
+  { label: "کیف پول پیامک", icon: Wallet },
+  { label: "تطبیق ارسال پیامک", icon: ShieldAlert },
   { label: "سلامت سامانه", icon: Activity },
 ];
 
@@ -78,6 +82,20 @@ const workItems = [
     icon: FileClock,
     tag: "Pricing History",
     href: "/pricing-history",
+  },
+  {
+    title: "مدیریت کیف پول پیامک",
+    description: "بررسی درخواست‌های شارژ، مدیریت تعرفه‌ها و اعتبار هدیه تعمیرگاه‌ها",
+    icon: Wallet,
+    tag: "SMS Wallet & Billing",
+    href: "/admin/sms-wallet",
+  },
+  {
+    title: "تطبیق ارسال پیامک",
+    description: "بررسی ارسال‌های دارای پاسخ مبهم و تعیین تکلیف رزرو اعتبار",
+    icon: ShieldAlert,
+    tag: "SMS Reconciliation",
+    href: "/admin/sms-reconciliation",
   },
 ];
 
@@ -159,6 +177,8 @@ export default function Home() {
                   if (item.label === "پایگاه‌های داده") { router.push("/databases"); setMenuOpen(false); return; }
                   if (item.label === "گزارش رویدادها") { router.push("/event-logs"); setMenuOpen(false); return; }
                   if (item.label === "گزارش قیمت‌گذاری") { router.push("/pricing-history"); setMenuOpen(false); return; }
+                  if (item.label === "کیف پول پیامک") { router.push("/admin/sms-wallet"); setMenuOpen(false); return; }
+                  if (item.label === "تطبیق ارسال پیامک") { router.push("/admin/sms-reconciliation"); setMenuOpen(false); return; }
                   if (item.label === "بررسی پرداخت‌ها") { router.push("/payments"); setMenuOpen(false); return; }
                   if (item.label === "سفارش پلن") { router.push("/subscription"); setMenuOpen(false); return; }
                   if (item.label === "سلامت سامانه") { router.push("/health"); setMenuOpen(false); return; }
@@ -258,7 +278,7 @@ export default function Home() {
               {filteredItems.map((item, index) => {
                 const Icon = item.icon;
                 return (
-                  <article className="module-card" key={item.title} onClick={() => router.push(item.title === "مدیریت کسب‌وکارها" ? "/tenants" : item.title === "اشتراک‌ها و پلن‌ها" ? "/plans" : item.title === "بررسی پرداخت‌ها" ? "/payments" : item.title === "پایگاه‌های داده" ? "/databases" : item.title === "گزارش عملیات" ? "/event-logs" : item.title === "گزارش قیمت‌گذاری" ? "/pricing-history" : "/admin/trial-requests")} role="link" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") router.push(item.title === "مدیریت کسب‌وکارها" ? "/tenants" : item.title === "اشتراک‌ها و پلن‌ها" ? "/plans" : item.title === "بررسی پرداخت‌ها" ? "/payments" : item.title === "پایگاه‌های داده" ? "/databases" : item.title === "گزارش عملیات" ? "/event-logs" : item.title === "گزارش قیمت‌گذاری" ? "/pricing-history" : "/admin/trial-requests"); }}>
+                  <article className="module-card" key={item.title} onClick={() => router.push(item.href || (item.title === "مدیریت کسب‌وکارها" ? "/tenants" : item.title === "اشتراک‌ها و پلن‌ها" ? "/plans" : item.title === "بررسی پرداخت‌ها" ? "/payments" : item.title === "پایگاه‌های داده" ? "/databases" : item.title === "گزارش عملیات" ? "/event-logs" : item.title === "گزارش قیمت‌گذاری" ? "/pricing-history" : item.title === "مدیریت کیف پول پیامک" ? "/admin/sms-wallet" : item.title === "تطبیق ارسال پیامک" ? "/admin/sms-reconciliation" : "/admin/trial-requests"))} role="link" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") router.push(item.href || (item.title === "مدیریت کسب‌وکارها" ? "/tenants" : item.title === "اشتراک‌ها و پلن‌ها" ? "/plans" : item.title === "بررسی پرداخت‌ها" ? "/payments" : item.title === "پایگاه‌های داده" ? "/databases" : item.title === "گزارش عملیات" ? "/event-logs" : item.title === "گزارش قیمت‌گذاری" ? "/pricing-history" : item.title === "مدیریت کیف پول پیامک" ? "/admin/sms-wallet" : item.title === "تطبیق ارسال پیامک" ? "/admin/sms-reconciliation" : "/admin/trial-requests")); }}>
                     <div className="module-card-top">
                       <div className={`module-icon module-icon-${index % 4}`}><Icon size={21} strokeWidth={1.8} /></div>
                       <span className="module-arrow"><ArrowUpLeft size={17} /></span>
