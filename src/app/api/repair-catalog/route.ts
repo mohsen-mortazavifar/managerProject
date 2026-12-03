@@ -4,7 +4,7 @@ import { getSqlPool, sql } from "@/lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type CatalogKind = "types" | "brands" | "models" | "colors" | "faults";
+type CatalogKind = "types" | "brands" | "models" | "colors";
 
 function json(body: object, status = 200) {
   return NextResponse.json(body, {
@@ -35,10 +35,6 @@ export async function GET(request: NextRequest) {
 
   if (kind === "models" && (!parseId(deviceTypeId) || !parseId(brandId))) {
     return json({ error: "برای دریافت مدل، نوع دستگاه و برند باید مشخص شوند." }, 400);
-  }
-
-  if (kind === "faults" && !parseId(deviceTypeId)) {
-    return json({ error: "برای دریافت خرابی‌های پیشنهادی، نوع دستگاه معتبر الزامی است." }, 400);
   }
 
   try {
@@ -82,27 +78,6 @@ export async function GET(request: NextRequest) {
             ORDER BY SortOrder, Name;
           `);
         break;
-      case "faults":
-        result = await query
-          .input("DeviceTypeId", sql.Int, parseId(deviceTypeId))
-          .query(`
-            SELECT TOP (150)
-              f.FaultId AS Id, f.Code, f.Title, f.Description, f.Category
-            FROM dbo.RepairDeviceFaultTemplates AS template
-            INNER JOIN dbo.RepairFaults AS f ON f.FaultId = template.FaultId
-            WHERE template.DeviceTypeId = @DeviceTypeId
-              AND template.IsActive = 1
-              AND f.IsActive = 1
-            ORDER BY template.SortOrder, f.SortOrder, f.Title;
-          `);
-        break;
-    }
-    if (kind === "faults") {
-      return json({ items: result.recordset.map((row) => ({
-        id: Number(row.Id), code: String(row.Code), title: String(row.Title),
-        description: row.Description == null ? null : String(row.Description),
-        category: row.Category == null ? null : String(row.Category),
-      })) });
     }
     return json({ items: result.recordset.map((row) => ({ id: Number(row.Id), name: String(row.Name) })) });
   } catch (error) {
