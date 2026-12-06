@@ -11,8 +11,6 @@ IF OBJECT_ID(N'security.Roles', N'U') IS NULL
 IF OBJECT_ID(N'security.RolePermissions', N'U') IS NULL
   THROW 51142, 'security.RolePermissions is required before applying V31.', 1;
 
-BEGIN TRANSACTION;
-
 DECLARE @SmsPermissions TABLE
 (
   PermissionKey NVARCHAR(100) NOT NULL,
@@ -57,4 +55,3 @@ WHERE NOT EXISTS
     AND assigned.PermissionId = p.PermissionId
 );
 
-COMMIT TRANSACTION;
