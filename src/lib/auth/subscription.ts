@@ -53,3 +53,20 @@ export async function hasActiveSubscriptionForUser(userId: string | number): Pro
 
   return hasActiveSubscriptionForTenant(memberships.recordset[0].TenantId);
 }
+
+
+/** SMS requires an active tenant subscription and an enabled tenant SMS wallet. */
+export async function hasSmsEntitlementForTenant(tenantId: string | number): Promise<boolean> {
+  if (!(await hasActiveSubscriptionForTenant(tenantId))) return false;
+  const pool = await getSqlPool();
+  const result = await pool.request()
+    .input("tenantId", sql.BigInt, tenantId)
+    .query(`
+      SELECT TOP (1) IsEnabled
+      FROM dbo.SmsWallets
+      WHERE TenantId = @tenantId;
+    `);
+  // Preserve the existing default: a tenant without a wallet row is enabled
+  // and its first top-up request can initialize the wallet.
+  return result.recordset.length === 0 || Boolean(result.recordset[0].IsEnabled);
+}

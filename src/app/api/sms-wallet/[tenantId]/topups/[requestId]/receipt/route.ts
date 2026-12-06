@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
+import { hasSmsEntitlementForTenant } from "@/lib/auth/subscription";
+import { hasTenantSecurityPermission } from "@/lib/tenant-security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,10 +49,18 @@ export async function POST(request: Request, context: Context) {
         FROM dbo.TenantUsers tu
         INNER JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
         WHERE tu.UserId=@userId AND tu.TenantId=@tenantId
-          AND tu.IsOwner=1 AND tu.IsActive=1
+          AND tu.IsActive=1
           AND t.DeletedAt IS NULL AND t.Status=N'Active';
       `);
-    if (!membership.recordset[0]) return fail("ارسال رسید فقط برای مالک تعمیرگاه مجاز است.", 403);
+    const member = membership.recordset[0];
+    if (!member) return fail("عضویت فعال در این تعمیرگاه پیدا نشد.", 403);
+    if (!member.IsOwner &&
+        !(await hasTenantSecurityPermission(tenantId, auth.user.userId, "sms-wallet.manage"))) {
+      return fail("مجوز بارگذاری رسید شارژ پیامک را ندارید.", 403);
+    }
+    if (!(await hasSmsEntitlementForTenant(tenantId))) {
+      return fail("این کسب‌وکار مجوز فعال استفاده از سرویس پیامک را ندارد.", 403);
+    }
 
     const updated = await pool.request()
       .input("requestId", sql.BigInt, requestId)

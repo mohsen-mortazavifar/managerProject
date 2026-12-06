@@ -53,6 +53,37 @@ async function getTenantPool(tenantId: TenantUserInput["tenantId"]) {
   return pool.connect();
 }
 
+/** Checks a tenant-local Repair permission for a Master identity. The tenant DB remains the source of truth for staff access. */
+export async function hasTenantSecurityPermission(
+  tenantId: string | number | bigint,
+  masterUserId: string | number | bigint,
+  permissionKey: string,
+): Promise<boolean> {
+  const pool = await getTenantPool(tenantId);
+  try {
+    const legacyPermission = permissionKey.startsWith("sms-wallet.")
+      ? "notifications.manage"
+      : permissionKey;
+    const result = await pool.request()
+      .input("masterUserId", sql.BigInt, masterUserId)
+      .input("permissionKey", sql.NVarChar(100), permissionKey)
+      .input("legacyPermission", sql.NVarChar(100), legacyPermission)
+      .query(`
+        SELECT TOP (1) 1 AS Allowed
+        FROM security.Users u
+        INNER JOIN security.UserRoles ur ON ur.UserId = u.UserId
+        INNER JOIN security.RolePermissions rp ON rp.RoleId = ur.RoleId
+        INNER JOIN security.Permissions p ON p.PermissionId = rp.PermissionId
+        WHERE u.MasterUserId = @masterUserId
+          AND u.IsActive = 1
+          AND p.PermissionKey IN (@permissionKey, @legacyPermission);
+      `);
+    return result.recordset.length > 0;
+  } finally {
+    await pool.close();
+  }
+}
+
 export async function getTenantSecurityRoles(tenantId: string | number | bigint) {
   const pool = await getTenantPool(tenantId);
   try {
