@@ -87,38 +87,72 @@ export async function syncTenantSecurityUser(input: TenantUserInput): Promise<vo
       .input("isActive", sql.Bit, input.isActive ?? true)
       .input("roleId", sql.BigInt, input.roleId)
       .query(`
-        IF NOT EXISTS (SELECT 1 FROM security.Roles WHERE RoleId = @roleId)
-          THROW 51010, 'TENANT_ROLE_NOT_FOUND', 1;
+        SET XACT_ABORT ON;
 
-        DECLARE @userId BIGINT;
-        SELECT @userId = UserId FROM security.Users WITH (UPDLOCK, HOLDLOCK)
-        WHERE MasterUserId = @masterUserId;
+        BEGIN TRY
+          BEGIN TRANSACTION;
 
-        IF @userId IS NULL
-        BEGIN
-          SELECT @userId = UserId FROM security.Users
-          WHERE UserName = @userName AND MasterUserId IS NULL;
-          IF @userId IS NOT NULL
+          IF NOT EXISTS (SELECT 1 FROM security.Roles WHERE RoleId = @roleId)
+            THROW 51010, 'TENANT_ROLE_NOT_FOUND', 1;
+
+          DECLARE @userId BIGINT;
+          DECLARE @mainBranchId BIGINT;
+
+          SELECT @userId = UserId FROM security.Users WITH (UPDLOCK, HOLDLOCK)
+          WHERE MasterUserId = @masterUserId;
+
+          IF @userId IS NULL
+          BEGIN
+            SELECT @userId = UserId FROM security.Users WITH (UPDLOCK, HOLDLOCK)
+            WHERE UserName = @userName AND MasterUserId IS NULL;
+
+            IF @userId IS NOT NULL
+              UPDATE security.Users
+              SET MasterUserId = @masterUserId, DisplayName = @displayName,
+                  PasswordHash = @passwordHash, IsActive = @isActive, UpdatedAt = SYSUTCDATETIME()
+              WHERE UserId = @userId;
+            ELSE
+            BEGIN
+              INSERT INTO security.Users (UserName, DisplayName, PasswordHash, IsActive, CreatedAt, UpdatedAt, MasterUserId)
+              VALUES (@userName, @displayName, @passwordHash, @isActive, SYSUTCDATETIME(), SYSUTCDATETIME(), @masterUserId);
+              SET @userId = SCOPE_IDENTITY();
+            END
+          END
+          ELSE
             UPDATE security.Users
-            SET MasterUserId = @masterUserId, DisplayName = @displayName,
+            SET UserName = @userName, DisplayName = @displayName,
                 PasswordHash = @passwordHash, IsActive = @isActive, UpdatedAt = SYSUTCDATETIME()
             WHERE UserId = @userId;
-          ELSE
-          BEGIN
-            INSERT INTO security.Users (UserName, DisplayName, PasswordHash, IsActive, CreatedAt, UpdatedAt, MasterUserId)
-            VALUES (@userName, @displayName, @passwordHash, @isActive, SYSUTCDATETIME(), SYSUTCDATETIME(), @masterUserId);
-            SET @userId = SCOPE_IDENTITY();
-          END
-        END
-        ELSE
-          UPDATE security.Users
-          SET UserName = @userName, DisplayName = @displayName,
-              PasswordHash = @passwordHash, IsActive = @isActive, UpdatedAt = SYSUTCDATETIME()
-          WHERE UserId = @userId;
 
-        DELETE FROM security.UserRoles WHERE UserId = @userId;
-        INSERT INTO security.UserRoles (UserId, RoleId, CreatedAt)
-        VALUES (@userId, @roleId, SYSUTCDATETIME());
+          DELETE FROM security.UserRoles WHERE UserId = @userId;
+          INSERT INTO security.UserRoles (UserId, RoleId, CreatedAt)
+          VALUES (@userId, @roleId, SYSUTCDATETIME());
+
+          IF @isActive = 1
+          BEGIN
+            SELECT TOP (1) @mainBranchId = BranchId
+            FROM core.Branches WITH (UPDLOCK, HOLDLOCK)
+            WHERE IsMain = 1 AND IsActive = 1 AND DeletedAt IS NULL
+            ORDER BY BranchId;
+
+            IF @mainBranchId IS NULL
+              THROW 51012, 'TENANT_MAIN_BRANCH_NOT_FOUND', 1;
+
+            UPDATE core.BranchUsers WITH (UPDLOCK, HOLDLOCK)
+            SET IsActive = 1
+            WHERE BranchId = @mainBranchId AND UserId = @userId;
+
+            IF @@ROWCOUNT = 0
+              INSERT INTO core.BranchUsers (BranchId, UserId, IsActive, AssignedAt)
+              VALUES (@mainBranchId, @userId, 1, SYSUTCDATETIME());
+          END;
+
+          COMMIT TRANSACTION;
+        END TRY
+        BEGIN CATCH
+          IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+          THROW;
+        END CATCH;
       `);
   } finally {
     await pool.close();
