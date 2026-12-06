@@ -13,11 +13,13 @@
 
 2. Execute `database/master-migrations/20261130_sms_wallet_billing.sql` manually against Repair_Master. The managerProject master-migration directory is not currently run by the tenant migration worker.
 3. Execute `database/master-migrations/20261201_sms_topup_receipts.sql` against Repair_Master to enable receipt attachments.
-4. Configure base tariffs for both GSM7 and UCS2 through /admin/sms-wallet. No monetary tariff is seeded automatically.
-5. Apply TaskFlow central migrations 012 and 013 in order against the central TaskFlow database.
-6. Deploy the matching TaskFlow Worker build with TenantRegistry:ConnectionString pointing to Repair_Master and SmsBilling:Enabled=false.
-7. Create a funded test wallet using a manual top-up request or a bonus credit. Test reservation, capture, release, insufficient balance, retry and manual reconciliation.
-8. Only after successful end-to-end tests, set SmsBilling:Enabled=true and restart the Worker.
+4. Execute `database/master-migrations/20261206_enforce_sms_subscription_entitlement.sql` against Repair_Master. This blocks wallet reservations unless the tenant has an active subscription whose plan has `MaxSmsPerMonth > 0`.
+5. Apply tenant migration `V31_20261206_AddReceptionSmsPermissions.sql` to grant the Reception role SMS history, single-message retry, and wallet view/top-up permissions.
+6. Configure base tariffs for both GSM7 and UCS2 through /admin/sms-wallet. No monetary tariff is seeded automatically.
+7. Apply TaskFlow central migrations 012 and 013 in order against the central TaskFlow database.
+8. Deploy the matching TaskFlow Worker build with TenantRegistry:ConnectionString pointing to Repair_Master and SmsBilling:Enabled=false.
+9. Create a funded test wallet using a manual top-up request or a bonus credit. Test reservation, capture, release, insufficient balance, retry and manual reconciliation.
+10. Only after successful end-to-end tests, set SmsBilling:Enabled=true and restart the Worker.
 
 ## Financial rules
 
@@ -36,6 +38,7 @@
 
 Tenant-facing authenticated APIs:
 - GET /api/sms-wallet/{tenantId}
+- GET /api/sms-wallet/{tenantId}/entitlement
 - POST /api/sms-wallet/{tenantId}/topups
 - POST /api/sms-wallet/{tenantId}/topups/{requestId}/receipt
 
@@ -48,7 +51,11 @@ System-admin APIs:
 
 The managerProject server must also be configured with `TASKFLOW_API_URL` (internal HTTPS base URL) and `TASKFLOW_API_KEY` (the same secret configured in TaskFlow). These variables are server-only; never expose the TaskFlow API key to browser code. The protected operator console is `/admin/sms-reconciliation`.
 
-The top-up receipt accepts JPG, PNG, WEBP or PDF up to 5 MB. Upload is restricted to the active tenant owner and pending top-up requests. Admin retrieval requires system-admin authorization. Receipt bytes are stored in Repair_Master with SHA-256 metadata.
+SMS entitlement requires an active tenant subscription whose plan has `MaxSmsPerMonth > 0`, an active tenant, and an enabled wallet. Here `MaxSmsPerMonth` is used as the plan's SMS-feature switch; this change does not add monthly usage-count enforcement.
+
+Direct Master wallet/top-up/receipt calls remain owner-only. The Repair application may delegate a signed server-to-server request using `x-repair-integration-key`; Master still validates the bearer token and active tenant membership, while Repair enforces the user's `notifications.*` and `sms-wallet.*` permissions before proxying. Reception receives all-tenant SMS history, single-message retry, wallet viewing, and top-up-request permissions through V31.
+
+The top-up receipt accepts JPG, PNG, WEBP or PDF up to 5 MB and applies only to pending top-up requests. Admin retrieval requires system-admin authorization. Receipt bytes are stored in Repair_Master with SHA-256 metadata.
 
 ## SQL permissions for TaskFlow Worker
 
