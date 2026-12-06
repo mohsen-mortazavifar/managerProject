@@ -85,10 +85,9 @@ expose this worker as a public API or run it inside a web request.
 
 ## Current canonical tenant migration sequence
 
-The currently released baseline is V1 through V14. This branch already contains
-V15 (repair-order internal serial), which is the next migration after the server's
-currently reported V14. The additional migrations in this branch continue from V16;
-do not renumber V15 or apply V16 before it.
+The tenant migration sequence on this branch is V1 through V32. Versions are append-only;
+do not renumber or modify released migrations. The migration worker validates the complete
+contiguous sequence before applying any pending tenant migration.
 
 | Version | File | Purpose |
 |---|---|---|
@@ -108,6 +107,8 @@ do not renumber V15 or apply V16 before it.
 | V28 | `V28_20261127_EnforceFiniteReminderRecurrence.sql` | Finite recurrence cap for existing and new schedules |
 | V29 | `V29_20261127_UpdateServiceReminderMessageTemplate.sql` | Current RepairCompleted reminder text and payload placeholders |
 | V30 | `V30_20261127_AddRepairSmsTemplatesAndBranchContacts.sql` | Delivered template and branch contact placeholders in Repair SMS templates |
+| V31 | `V31_20261206_AddReceptionSmsPermissions.sql` | SMS history and wallet permissions for the built-in Reception role |
+| V32 | `V32_20261206_AddReceptionCatalogManagementPermissions.sql` | Reusable service and part catalog management for Reception, without price-management grants |
 
 The migration worker discovers V2+ files by their numeric prefix and requires a
 contiguous sequence. It will stop before changing a tenant if a version is missing.
@@ -125,7 +126,7 @@ run against tenant databases.
 - The production list supplied for this review ends at V14. V15 is present in this
   branch but is not in that supplied production list; verify the tenant ledger and
   master `SchemaVersion` before rollout.
-- New tenant provisioning applies V1 and then V2-V30 automatically using this folder.
+- New tenant provisioning applies V1 and then V2-V32 automatically using this folder.
 - Existing tenants are advanced by the tenant migration worker. Back up tenant DBs
   before rollout and inspect failures; never edit an already-recorded migration.
 - V24 intentionally aborts if both old and new schema copies exist. Reconcile those
