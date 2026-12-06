@@ -11,6 +11,7 @@
 
 ## Migration and activation order
 
+1. Ensure the tenant subscription and SMS wallet schema migrations have been applied.
 2. Execute `database/master-migrations/20261130_sms_wallet_billing.sql` manually against Repair_Master. The managerProject master-migration directory is not currently run by the tenant migration worker.
 3. Execute `database/master-migrations/20261201_sms_topup_receipts.sql` against Repair_Master to enable receipt attachments.
 4. Execute `database/master-migrations/20261206_enforce_sms_subscription_entitlement.sql` against Repair_Master. This blocks wallet reservations unless the tenant has an active subscription whose plan has `MaxSmsPerMonth > 0`.
@@ -53,7 +54,7 @@ The managerProject server must also be configured with `TASKFLOW_API_URL` (inter
 
 SMS entitlement requires an active tenant subscription whose plan has `MaxSmsPerMonth > 0`, an active tenant, and an enabled wallet. Here `MaxSmsPerMonth` is used as the plan's SMS-feature switch; this change does not add monthly usage-count enforcement.
 
-Direct Master wallet/top-up/receipt calls remain owner-only. The Repair application may delegate a signed server-to-server request using `x-repair-integration-key`; Master still validates the bearer token and active tenant membership, while Repair enforces the user's `notifications.*` and `sms-wallet.*` permissions before proxying. Reception receives all-tenant SMS history, single-message retry, wallet viewing, and top-up-request permissions through V31.
+Direct Master wallet/top-up/receipt calls remain owner-only. The Repair application may delegate an authenticated server-to-server request using `x-repair-integration-key`; Master still validates the bearer token and active tenant membership, while Repair enforces the user's `notifications.*` and `sms-wallet.*` permissions before proxying. Reception receives all-tenant SMS history, single-message retry, wallet viewing, and top-up-request permissions through V31.
 
 The top-up receipt accepts JPG, PNG, WEBP or PDF up to 5 MB and applies only to pending top-up requests. Admin retrieval requires system-admin authorization. Receipt bytes are stored in Repair_Master with SHA-256 metadata.
 
