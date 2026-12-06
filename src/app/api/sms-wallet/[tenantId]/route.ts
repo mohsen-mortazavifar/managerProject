@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
 import { isRepairIntegrationRequest } from "@/lib/auth/repair-integration";
-import { getTenantSmsEntitlement } from "@/lib/auth/sms-entitlement";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,7 +36,7 @@ export async function GET(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "مشاهده کیف پول فقط برای مالک یا درخواست معتبر سامانه تعمیرات مجاز است." }, { status: 403 });
     }
 
-    const [wallet, transactions, topups, smsEntitlement] = await Promise.all([
+    const [wallet, transactions, topups] = await Promise.all([
       pool.request().input("tenantId", sql.BigInt, tenantId).query(`
         SELECT CONVERT(VARCHAR(30), SmsWalletId) AS SmsWalletId,
                CONVERT(VARCHAR(30), PaidBalanceToman) AS PaidBalanceToman,
@@ -66,7 +65,6 @@ export async function GET(request: Request, context: RouteContext) {
         WHERE TenantId = @tenantId
         ORDER BY CreatedAt DESC, SmsTopUpRequestId DESC;
       `),
-      getTenantSmsEntitlement(tenantId),
     ]);
 
     const row = wallet.recordset[0] ?? {
@@ -75,7 +73,6 @@ export async function GET(request: Request, context: RouteContext) {
       IsEnabled: true, UpdatedAt: null,
     };
     return NextResponse.json({
-      smsEntitlement,
       wallet: {
         paidBalanceToman: String(row.PaidBalanceToman),
         bonusBalanceToman: String(row.BonusBalanceToman),
