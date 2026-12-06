@@ -107,7 +107,7 @@ async function claimTaskFlowSmsProvisioning(pool) {
 
 async function processTaskFlowSmsProvisioning(pool, job) {
   try {
-    const baseUrl = String(process.env.TASKFLOW_API_BASE_URL || "").trim().replace(/\\/+$/, "");
+    const baseUrl = String(process.env.TASKFLOW_API_BASE_URL || "").trim().replace(/\/+$/, "");
     const apiKey = String(process.env.TASKFLOW_API_KEY || "").trim();
     const senderNumber = String(process.env.PARSPACK_SMS_NUMBER || "").trim();
     if (!baseUrl) throw new Error("TASKFLOW_API_BASE_URL_NOT_CONFIGURED");
