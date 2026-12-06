@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
+import { hasSmsEntitlementForTenant } from "@/lib/auth/subscription";
+import { hasTenantSecurityPermission } from "@/lib/tenant-security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,8 +33,15 @@ export async function GET(request: Request, context: RouteContext) {
         WHERE tu.UserId = @userId AND tu.TenantId = @tenantId
           AND tu.IsActive = 1 AND t.DeletedAt IS NULL AND t.Status = N'Active';
       `);
-    if (!membership.recordset[0]?.IsOwner) {
-      return NextResponse.json({ error: "مشاهده و مدیریت کیف پول فقط برای مالک تعمیرگاه مجاز است." }, { status: 403 });
+    if (!membership.recordset[0]) {
+      return NextResponse.json({ error: "عضویت فعال در این تعمیرگاه پیدا نشد." }, { status: 403 });
+    }
+    if (!membership.recordset[0].IsOwner &&
+        !(await hasTenantSecurityPermission(tenantId, auth.user.userId, "sms-wallet.view"))) {
+      return NextResponse.json({ error: "مجوز مشاهده کیف پول پیامک را ندارید." }, { status: 403 });
+    }
+    if (!(await hasSmsEntitlementForTenant(tenantId))) {
+      return NextResponse.json({ error: "این کسب‌وکار مجوز فعال استفاده از سرویس پیامک را ندارد.", code: "SMS_NOT_ENABLED" }, { status: 403 });
     }
 
     const [wallet, transactions, topups] = await Promise.all([

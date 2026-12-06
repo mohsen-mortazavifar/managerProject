@@ -12,12 +12,13 @@
 ## Migration and activation order
 
 2. Execute `database/master-migrations/20261130_sms_wallet_billing.sql` manually against Repair_Master. The managerProject master-migration directory is not currently run by the tenant migration worker.
-3. Execute `database/master-migrations/20261201_sms_topup_receipts.sql` against Repair_Master to enable receipt attachments.
-4. Configure base tariffs for both GSM7 and UCS2 through /admin/sms-wallet. No monetary tariff is seeded automatically.
-5. Apply TaskFlow central migrations 012 and 013 in order against the central TaskFlow database.
-6. Deploy the matching TaskFlow Worker build with TenantRegistry:ConnectionString pointing to Repair_Master and SmsBilling:Enabled=false.
-7. Create a funded test wallet using a manual top-up request or a bonus credit. Test reservation, capture, release, insufficient balance, retry and manual reconciliation.
-8. Only after successful end-to-end tests, set SmsBilling:Enabled=true and restart the Worker.
+3. Execute `database/master-migrations/20261201_sms_wallet_ambiguous_capture.sql` against Repair_Master before deploying the matching TaskFlow Worker; it adds the audited finalization parameter required by the ambiguous-submission billing policy.
+4. Execute `database/master-migrations/20261201_sms_topup_receipts.sql` against Repair_Master to enable receipt attachments.
+5. Configure base tariffs for both GSM7 and UCS2 through /admin/sms-wallet. No monetary tariff is seeded automatically.
+6. Apply TaskFlow central migrations 012 and 013 in order against the central TaskFlow database.
+7. Deploy the matching TaskFlow Worker build with TenantRegistry:ConnectionString pointing to Repair_Master and SmsBilling:Enabled=false.
+8. Create a funded test wallet using a manual top-up request or a bonus credit. Test reservation, capture, release, insufficient balance, retry and manual reconciliation.
+9. Only after successful end-to-end tests, set SmsBilling:Enabled=true and restart the Worker.
 
 ## Financial rules
 
@@ -30,7 +31,7 @@
 - Each send attempt has its own reservation ID. A definitive rejection releases that attempt; an explicitly requeued message receives a fresh reservation ID only when it is a genuinely new send attempt.
 - An insufficient-balance send is retried by a background service after wallet funds become available. The same logical SmsMessageId is retained; a new Job and idempotency key are created transactionally. Automatic requeue is bounded to 10 attempts and never applies to ambiguous provider submissions.
 - Actual provider cost remains NULL unless imported from a verified ParsGreen statement/invoice or other authoritative settlement source. The import endpoint requires a source and reference and rejects conflicting second imports; it does not calculate cost from the tenant tariff.
-- Ambiguous submissions can be reviewed through the internal TaskFlow API. A manual decision requires evidence and causes the existing wallet reconciliation worker to capture or release the held reservation.
+- Every TaskFlow `SubmissionState=4` submission is automatically captured by the wallet reconciliation Worker under the approved billing policy, without requiring a ParsGreen portal lookup. The original SMS remains marked as outcome unknown; capture is a billing decision, not proof of provider acceptance or delivery. A user-initiated resend creates a separate SMS attempt and reservation.
 
 ## API endpoints
 
