@@ -54,7 +54,7 @@ The managerProject server must also be configured with `TASKFLOW_API_URL` (inter
 
 SMS entitlement requires an active tenant subscription whose plan has `MaxSmsPerMonth > 0`, an active tenant, and an enabled wallet. Here `MaxSmsPerMonth` is used as the plan's SMS-feature switch; this change does not add monthly usage-count enforcement.
 
-Direct Master wallet/top-up/receipt calls remain owner-only. The Repair application may delegate an authenticated server-to-server request using `x-repair-integration-key`; Master still validates the bearer token and active tenant membership, while Repair enforces the user's `notifications.*` and `sms-wallet.*` permissions before proxying. Reception receives all-tenant SMS history, single-message retry, wallet viewing, and top-up-request permissions through V31.
+Direct Master wallet/top-up/receipt calls remain owner-only. The Repair application may delegate an authenticated server-to-server request using `x-repair-integration-key`; configure Repair's `MASTER_REPAIR_INTEGRATION_KEY` to exactly match Master's `REPAIR_INTEGRATION_SECRET` (server-only, at least 32 bytes). Master still validates the bearer token and active tenant membership, while Repair enforces the user's `notifications.*` and `sms-wallet.*` permissions before proxying. Reception receives all-tenant SMS history, single-message retry, wallet viewing, and top-up-request permissions through V31.
 
 The top-up receipt accepts JPG, PNG, WEBP or PDF up to 5 MB and applies only to pending top-up requests. Admin retrieval requires system-admin authorization. Receipt bytes are stored in Repair_Master with SHA-256 metadata.
 
