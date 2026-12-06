@@ -41,17 +41,20 @@ export async function getTenantSmsEntitlement(tenantId: string | number): Promis
 
   const maxSmsPerMonth = Number(row.MaxSmsPerMonth);
   const walletEnabled = Boolean(row.WalletEnabled);
+  const subscriptionEndsAt = row.SubscriptionEndsAt == null
+    ? null
+    : new Date(row.SubscriptionEndsAt).toISOString();
   if (maxSmsPerMonth <= 0) {
-    return { enabled: false, maxSmsPerMonth, subscriptionEndsAt: row.SubscriptionEndsAt?.toISOString?.() ?? null, reason: "SMS_NOT_INCLUDED_IN_PLAN" };
+    return { enabled: false, maxSmsPerMonth, subscriptionEndsAt: subscriptionEndsAt, reason: "SMS_NOT_INCLUDED_IN_PLAN" };
   }
   if (!walletEnabled) {
-    return { enabled: false, maxSmsPerMonth, subscriptionEndsAt: row.SubscriptionEndsAt?.toISOString?.() ?? null, reason: "SMS_WALLET_DISABLED" };
+    return { enabled: false, maxSmsPerMonth, subscriptionEndsAt: subscriptionEndsAt, reason: "SMS_WALLET_DISABLED" };
   }
 
   return {
     enabled: true,
     maxSmsPerMonth,
-    subscriptionEndsAt: row.SubscriptionEndsAt?.toISOString?.() ?? null,
+    subscriptionEndsAt: subscriptionEndsAt,
     reason: null,
   };
 }
