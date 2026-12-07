@@ -20,6 +20,7 @@ export async function GET(request: Request) {
     const pool = await getSqlPool();
     const result = await pool.request()
       .input("userId", sql.BigInt, auth.user.userId)
+      .input("tenantId", sql.BigInt, auth.user.tenantId || null)
       .query(`
         SELECT TOP (1)
           u.FullName AS OwnerFullName, u.Mobile AS OwnerMobile, u.Email AS OwnerEmail,
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
         LEFT JOIN dbo.TenantDatabases td ON td.TenantId = t.TenantId
         LEFT JOIN dbo.ProvisioningJobs pj ON pj.TenantDatabaseId = td.TenantDatabaseId
         WHERE tu.UserId = @userId
+          AND tu.TenantId = @tenantId
           AND tu.IsActive = 1
         ORDER BY tu.IsOwner DESC, t.CreatedAt DESC, pj.CreatedAt DESC;
       `);
