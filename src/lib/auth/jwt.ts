@@ -10,6 +10,8 @@ export type JwtUser = {
   fullName: string;
   isSystemAdmin: boolean;
   isPlatformUser: boolean;
+  /** Tenant selected for this authenticated workspace session. */
+  tenantId?: string;
 };
 
 type JwtPayload = JwtUser & {
@@ -88,7 +90,8 @@ export function verifyAccessToken(token: string): JwtUser | null {
       typeof payload.email !== "string" ||
       typeof payload.fullName !== "string" ||
       typeof payload.isSystemAdmin !== "boolean" ||
-      typeof payload.isPlatformUser !== "boolean"
+      typeof payload.isPlatformUser !== "boolean" ||
+      (payload.tenantId !== undefined && (typeof payload.tenantId !== "string" || !/^\\d{1,19}$/.test(payload.tenantId)))
     ) return null;
 
     return {
@@ -97,6 +100,7 @@ export function verifyAccessToken(token: string): JwtUser | null {
       fullName: payload.fullName,
       isSystemAdmin: payload.isSystemAdmin,
       isPlatformUser: payload.isPlatformUser,
+      ...(payload.tenantId ? { tenantId: payload.tenantId } : {}),
     };
   } catch {
     return null;
