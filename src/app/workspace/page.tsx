@@ -49,10 +49,14 @@ export default function WorkspacePage() {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
       });
-      const result = await response.json() as StatusResponse;
+      const result = await response.json() as StatusResponse & { code?: string };
       if (response.status === 401) {
         sessionStorage.removeItem("repairMasterAccessToken");
         router.replace("/owner-login");
+        return;
+      }
+      if (response.status === 409 && result.code === "TENANT_SELECTION_REQUIRED") {
+        router.replace("/workspace/select");
         return;
       }
       if (!response.ok) {
