@@ -34,12 +34,30 @@ export async function POST(request: Request) {
       typeof input.tenantDatabaseId !== "string" || !/^\d{1,19}$/.test(input.tenantDatabaseId)) {
     return respond({ error: "Invalid tenant database request." }, 400);
   }
-  if (user.tenantId !== input.tenantId) {
+  if (user.tenantId && user.tenantId !== input.tenantId) {
     return respond({ error: "The requested tenant is not the selected tenant for this session." }, 403);
   }
 
   try {
     const pool = await getSqlPool();
+    if (!user.tenantId) {
+      const legacyMembership = await pool.request().input("userId", sql.BigInt, user.userId)
+        .input("tenantId", sql.BigInt, input.tenantId).query(`
+          SELECT COUNT_BIG(*) AS MembershipCount,
+            MAX(CASE WHEN tu.TenantId = @tenantId THEN 1 ELSE 0 END) AS RequestedTenantMatch
+          FROM dbo.TenantUsers tu
+          INNER JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
+          WHERE tu.UserId = @userId AND tu.IsActive = 1
+            AND t.DeletedAt IS NULL AND t.Status = N'Active';
+        `);
+      const legacy = legacyMembership.recordset[0];
+      if (Number(legacy?.MembershipCount ?? 0) > 1) {
+        return respond({ error: "برای این حساب چند فضای کاری فعال وجود دارد؛ دوباره وارد شوید و فضای کاری را انتخاب کنید.", code: "TENANT_SELECTION_REQUIRED" }, 409);
+      }
+      if (Number(legacy?.MembershipCount ?? 0) !== 1 || !Boolean(legacy?.RequestedTenantMatch)) {
+        return respond({ error: "عضویت فعال در این فضای کاری وجود ندارد." }, 403);
+      }
+    }
     const result = await pool.request()
       .input("userId", sql.BigInt, user.userId)
       .input("tenantId", sql.BigInt, input.tenantId)
