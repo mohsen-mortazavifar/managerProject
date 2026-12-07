@@ -30,6 +30,107 @@ BEGIN TRY
     THROW 51020, 'Cannot enforce single active Tenant membership: duplicate active memberships must be reviewed and resolved first.', 1;
   END;
 
+  /*
+    Mobile is the central account identifier. Existing values must already use
+    normalizeMobile's canonical +989XXXXXXXXX representation before enforcing
+    uniqueness; this migration reports rather than silently rewriting accounts.
+  */
+  IF EXISTS (
+    SELECT 1
+    FROM dbo.Users u
+    CROSS APPLY (VALUES (
+      REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(u.Mobile)), N' ', N''), N'-', N''), N'(', N''), N')', N'')
+    )) p(CompactMobile)
+    CROSS APPLY (VALUES (
+      CASE
+        WHEN LEN(p.CompactMobile) = 11 AND LEFT(p.CompactMobile, 2) = N'09'
+          THEN N'+98' + SUBSTRING(p.CompactMobile, 2, 10)
+        WHEN LEN(p.CompactMobile) = 12 AND LEFT(p.CompactMobile, 3) = N'989'
+          THEN N'+' + p.CompactMobile
+        ELSE p.CompactMobile
+      END
+    )) n(CanonicalMobile)
+    WHERE u.Mobile IS NOT NULL
+      AND n.CanonicalMobile NOT LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+  )
+  BEGIN
+    SELECT u.UserId, u.Mobile
+    FROM dbo.Users u
+    CROSS APPLY (VALUES (
+      REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(u.Mobile)), N' ', N''), N'-', N''), N'(', N''), N')', N'')
+    )) p(CompactMobile)
+    CROSS APPLY (VALUES (
+      CASE
+        WHEN LEN(p.CompactMobile) = 11 AND LEFT(p.CompactMobile, 2) = N'09'
+          THEN N'+98' + SUBSTRING(p.CompactMobile, 2, 10)
+        WHEN LEN(p.CompactMobile) = 12 AND LEFT(p.CompactMobile, 3) = N'989'
+          THEN N'+' + p.CompactMobile
+        ELSE p.CompactMobile
+      END
+    )) n(CanonicalMobile)
+    WHERE u.Mobile IS NOT NULL
+      AND n.CanonicalMobile NOT LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]';
+
+    THROW 51021, 'Cannot enforce unique mobile accounts: non-canonical or invalid mobile values must be reviewed first.', 1;
+  END;
+
+  IF EXISTS (
+    SELECT CanonicalMobile
+    FROM (
+      SELECT
+        CASE
+          WHEN LEN(p.CompactMobile) = 11 AND LEFT(p.CompactMobile, 2) = N'09'
+            THEN N'+98' + SUBSTRING(p.CompactMobile, 2, 10)
+          WHEN LEN(p.CompactMobile) = 12 AND LEFT(p.CompactMobile, 3) = N'989'
+            THEN N'+' + p.CompactMobile
+          ELSE p.CompactMobile
+        END AS CanonicalMobile
+      FROM dbo.Users u
+      CROSS APPLY (VALUES (
+        REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(u.Mobile)), N' ', N''), N'-', N''), N'(', N''), N')', N'')
+      )) p(CompactMobile)
+      WHERE u.Mobile IS NOT NULL AND LTRIM(RTRIM(u.Mobile)) <> N''
+    ) normalized
+    GROUP BY CanonicalMobile
+    HAVING COUNT_BIG(*) > 1
+  )
+  BEGIN
+    SELECT
+      CanonicalMobile,
+      COUNT_BIG(*) AS AccountCount
+    FROM (
+      SELECT
+        u.UserId,
+        CASE
+          WHEN LEN(p.CompactMobile) = 11 AND LEFT(p.CompactMobile, 2) = N'09'
+            THEN N'+98' + SUBSTRING(p.CompactMobile, 2, 10)
+          WHEN LEN(p.CompactMobile) = 12 AND LEFT(p.CompactMobile, 3) = N'989'
+            THEN N'+' + p.CompactMobile
+          ELSE p.CompactMobile
+        END AS CanonicalMobile
+      FROM dbo.Users u
+      CROSS APPLY (VALUES (
+        REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(u.Mobile)), N' ', N''), N'-', N''), N'(', N''), N')', N'')
+      )) p(CompactMobile)
+      WHERE u.Mobile IS NOT NULL AND LTRIM(RTRIM(u.Mobile)) <> N''
+    ) normalized
+    GROUP BY CanonicalMobile
+    HAVING COUNT_BIG(*) > 1;
+
+    THROW 51022, 'Cannot enforce unique mobile accounts: multiple central users resolve to the same mobile number.', 1;
+  END;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.Users')
+      AND name = N'UX_Users_Mobile'
+  )
+  BEGIN
+    CREATE UNIQUE INDEX UX_Users_Mobile
+      ON dbo.Users(Mobile)
+      WHERE Mobile IS NOT NULL AND Mobile <> N'';
+  END;
+
   IF OBJECT_ID(N'dbo.TenantMembershipTransfers', N'U') IS NULL
   BEGIN
     CREATE TABLE dbo.TenantMembershipTransfers (
