@@ -16,6 +16,12 @@ export async function GET(request: Request) {
     );
   }
 
+  if (!auth.user.tenantId) {
+    return NextResponse.json({ error: "ابتدا فضای کاری را انتخاب کنید.", code: "TENANT_SELECTION_REQUIRED" }, {
+      status: 409, headers: { "Cache-Control": "no-store" },
+    });
+  }
+
   try {
     const pool = await getSqlPool();
     const result = await pool.request()
