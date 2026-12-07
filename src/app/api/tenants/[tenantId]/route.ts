@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireSystemAdmin } from "@/lib/auth/guard";
+import { notifyRepairSubscriptionCacheInvalidation } from "@/lib/auth/repair-cache-invalidation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -164,6 +165,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       `);
     const row = result.recordset[0];
     if (!row) return NextResponse.json({ error: "کسب‌وکار پیدا نشد." }, { status: 404 });
+    await notifyRepairSubscriptionCacheInvalidation(tenantId);
 
     return NextResponse.json({ tenant: {
       tenantId: String(row.TenantId), name: String(row.Name), code: String(row.Code),
