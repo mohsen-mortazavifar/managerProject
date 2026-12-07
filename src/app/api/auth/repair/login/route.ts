@@ -80,6 +80,7 @@ export async function POST(request: Request) {
     `);
     if (found.recordset.length === 0) {
       await recordLoginAttempt(mobile, ip, false, request);
+      if (input.tenantId) return respond({ error: "عضویت فعال در فضای کاری انتخاب‌شده وجود ندارد.", code: "TENANT_ACCESS_REVOKED" }, 403);
       return respond({ error: "بانک اطلاعاتی فعالی برای این کسب و کار موجود نیست." }, 403);
     }
     if (found.recordset.length > 1) {
