@@ -44,7 +44,7 @@ export default function OwnerLoginPage() {
       const result = await response.json() as PasswordLoginResult;
       if (!response.ok || !result.accessToken) { setError(result.error || "شماره موبایل یا رمز عبور صحیح نیست."); return; }
       sessionStorage.setItem("repairMasterAccessToken", result.accessToken);
-      router.replace("/workspace");
+      router.replace("/workspace/select");
     } catch { setError("ارتباط با سرور برقرار نشد."); }
     finally { setBusy(false); }
   }
