@@ -165,7 +165,7 @@ export async function POST(request: Request) {
             VALUES (@tenantId, @jobId, N'Pending', N'Queued', N'درخواست ایجاد دیتابیس در صف قرار گرفت.', 1, SYSUTCDATETIME(), SYSUTCDATETIME());
           `);
         const user = { userId: String(userId), email: "", fullName, isSystemAdmin: false, isPlatformUser: false };
-        const accessToken = createAccessToken(user);
+        const accessToken = createAccessToken({ ...user, tenantId: String(tenantId) });
         await tx.commit();
 
         return respond({
