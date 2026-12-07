@@ -1,6 +1,6 @@
 # Subscription status worker
 
-The subscription worker owns time-based subscription transitions. The Next.js API must not mutate subscription statuses as a side effect of a GET request.
+The subscription worker performs time-based status reconciliation. It is a housekeeping process, not the source of truth for whether a tenant may use Repair. Effective access is resolved from the subscription validity dates and payment/trial eligibility; a paid or approved `Reserved` subscription is effective as soon as `StartsAt` is reached, even if the worker has not yet changed its status to `Active`. The Next.js API must not mutate subscription statuses as a side effect of a GET request.
 
 ## What it does
 
@@ -11,6 +11,15 @@ The subscription worker owns time-based subscription transitions. The Next.js AP
 - Polls every 60 seconds by default. Set `SUBSCRIPTION_WORKER_POLL_MS` to change the interval.
 
 The worker does not mark a paid subscription as paid; payment confirmation remains the responsibility of the payment review/payment callback flow.
+
+## Effective access and Repair cache
+
+- `src/lib/auth/subscription.ts` resolves the current entitlement from `StartsAt`, `EndsAt`, status, and confirmed payment/approved trial records.
+- Repair calls `POST /api/auth/repair/subscription-access` through the authenticated server-to-server integration.
+- Repair caches the result in its single Node.js process for at most 30 seconds, and the cache expires earlier at the next subscription/grace-period boundary.
+- Payment approval and trial review send a best-effort cache invalidation request to Repair. If Repair is temporarily unavailable, its 30-second TTL is the fallback.
+- The worker remains enabled to reconcile persisted statuses and expired reservations. Its 60-second polling delay must not delay access to a paid subscription whose start time has arrived.
+- The three-day read-only grace period and renewal-only restriction are enforced by Repair API authorization, not by this worker. TaskFlow SMS delivery is not coupled to subscription access.
 
 ## Local run
 
