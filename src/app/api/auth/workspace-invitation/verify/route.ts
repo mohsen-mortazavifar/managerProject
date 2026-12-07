@@ -14,11 +14,10 @@ export async function POST(request: Request) {
   let body: unknown;
   try { body = await request.json(); } catch { return json({ error: "درخواست نامعتبر است." }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "درخواست نامعتبر است." }, 400);
-  const input = body as { token?: unknown; challengeId?: unknown; mobile?: unknown; code?: unknown; confirmTransfer?: unknown };
+  const input = body as { token?: unknown; challengeId?: unknown; mobile?: unknown; code?: unknown };
   if (typeof input.token !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(input.token) ||
       typeof input.challengeId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.challengeId) ||
-      typeof input.mobile !== "string" || typeof input.code !== "string" || !/^\d{6}$/.test(input.code) ||
-      (input.confirmTransfer !== undefined && typeof input.confirmTransfer !== "boolean")) {
+      typeof input.mobile !== "string" || typeof input.code !== "string" || !/^\d{6}$/.test(input.code)) {
     return json({ error: "کد یا اطلاعات درخواست معتبر نیست." }, 400);
   }
   let mobile: string;
@@ -74,58 +73,10 @@ export async function POST(request: Request) {
           .query("UPDATE dbo.Users SET MobileVerifiedAt = COALESCE(MobileVerifiedAt, SYSUTCDATETIME()), UpdatedAt = SYSUTCDATETIME() WHERE UserId = @userId;");
       }
 
-      const activeMemberships = await new sql.Request(tx)
-        .input("userId", sql.BigInt, user.UserId)
-        .query(`
-          SELECT tu.TenantUserId, tu.TenantId, tu.IsOwner, t.Name AS TenantName
-          FROM dbo.TenantUsers tu WITH (UPDLOCK, HOLDLOCK)
-          LEFT JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
-          WHERE tu.UserId = @userId AND tu.IsActive = 1
-          ORDER BY tu.TenantUserId;
-        `);
-
-      if (activeMemberships.recordset.length > 1) {
-        await tx.rollback();
-        return json({
-          error: "برای این حساب بیش از یک عضویت فعال ثبت شده است. ابتدا باید وضعیت عضویت‌ها توسط مدیر سیستم اصلاح شود.",
-          code: "ACTIVE_MEMBERSHIP_CONFLICT",
-        }, 409);
-      }
-
-      const previousMembership = activeMemberships.recordset[0] ?? null;
-      if (previousMembership && String(previousMembership.TenantId) === String(row.TenantId)) {
-        await tx.rollback();
-        return json({ error: "این حساب از قبل عضو همین کسب‌وکار است.", code: "ALREADY_MEMBER" }, 409);
-      }
-
-      if (previousMembership && Boolean(previousMembership.IsOwner)) {
-        await tx.rollback();
-        return json({
-          error: "این حساب مالک کسب‌وکار دیگری است. پیش از انتقال عضویت، مالکیت آن کسب‌وکار باید به شخص دیگری واگذار شود.",
-          code: "OWNER_MEMBERSHIP_TRANSFER_REQUIRES_HANDOVER",
-        }, 409);
-      }
-
-      if (previousMembership && input.confirmTransfer !== true) {
-        await tx.rollback();
-        return json({
-          error: "این شماره در حال حاضر عضو کسب‌وکار دیگری است. برای انتقال عضویت و غیرفعال‌شدن عضویت قبلی باید تأیید کنید.",
-          code: "TRANSFER_CONFIRMATION_REQUIRED",
-          previousTenantName: String(previousMembership.TenantName ?? "کسب‌وکار قبلی"),
-        }, 409);
-      }
-
       const consumed = await new sql.Request(tx)
         .input("challengeId", sql.UniqueIdentifier, input.challengeId)
         .query("UPDATE dbo.WorkspaceInviteOtpChallenges SET ConsumedAt = SYSUTCDATETIME() WHERE ChallengeId = @challengeId AND ConsumedAt IS NULL;");
       if (consumed.rowsAffected[0] !== 1) throw new Error("OTP_CHALLENGE_ALREADY_CONSUMED");
-
-      if (previousMembership) {
-        const deactivated = await new sql.Request(tx)
-          .input("tenantUserId", sql.BigInt, previousMembership.TenantUserId)
-          .query("UPDATE dbo.TenantUsers SET IsActive = 0 WHERE TenantUserId = @tenantUserId AND IsActive = 1;");
-        if (deactivated.rowsAffected[0] !== 1) throw new Error("ACTIVE_MEMBERSHIP_TRANSFER_CONFLICT");
-      }
 
       const membershipResult = await new sql.Request(tx).input("tenantId", sql.BigInt, row.TenantId)
         .input("userId", sql.BigInt, user.UserId)
@@ -178,22 +129,6 @@ export async function POST(request: Request) {
           INSERT INTO dbo.UserRoles (TenantUserId, RoleId, AssignedAt) VALUES (@tenantUserId, @roleId, SYSUTCDATETIME());
         `);
 
-      if (previousMembership) {
-        await new sql.Request(tx)
-          .input("userId", sql.BigInt, user.UserId)
-          .input("fromTenantId", sql.BigInt, previousMembership.TenantId)
-          .input("toTenantId", sql.BigInt, row.TenantId)
-          .input("fromTenantUserId", sql.BigInt, previousMembership.TenantUserId)
-          .input("toTenantUserId", sql.BigInt, tenantUserId)
-          .input("invitationId", sql.UniqueIdentifier, row.InvitationId)
-          .query(`
-            INSERT INTO dbo.TenantMembershipTransfers
-              (UserId, FromTenantId, ToTenantId, FromTenantUserId, ToTenantUserId, InvitationId)
-            VALUES
-              (@userId, @fromTenantId, @toTenantId, @fromTenantUserId, @toTenantUserId, @invitationId);
-          `);
-      }
-
       const tenantPasswordHash = String(user.PasswordHash || "") || await hashPassword(randomUUID());
       await syncTenantSecurityUser({
         tenantId: row.TenantId,
@@ -209,10 +144,8 @@ export async function POST(request: Request) {
         .query("UPDATE dbo.WorkspaceInvitations SET AcceptedAt = SYSUTCDATETIME() WHERE InvitationId = @invitationId AND AcceptedAt IS NULL AND RevokedAt IS NULL;");
       await tx.commit();
       return json({
-        message: previousMembership
-          ? "انتقال عضویت با موفقیت انجام شد. عضویت قبلی غیرفعال شد و اطلاعات کسب‌وکار قبلی حفظ شده است."
-          : "شماره تأیید شد و عضویت شما ثبت شد. اکنون از صفحه ورود مالک/کاربر وارد شوید.",
-      });
+        message: "شماره تأیید شد و عضویت شما در این کسب‌وکار ثبت شد. عضویت‌های دیگر شما بدون تغییر باقی می‌مانند.",
+      });;
     } catch (error) {
       try { await tx.rollback(); } catch { /* transaction may already be complete */ }
       throw error;
