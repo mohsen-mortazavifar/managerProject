@@ -29,6 +29,18 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Lint subscription lifecycle changes
+        run: >-
+          npm run lint --
+          src/lib/auth/subscription.ts
+          src/lib/auth/repair-cache-invalidation.ts
+          src/app/api/auth/repair/subscription-access/route.ts
+          src/app/api/admin/payments/route.ts
+          src/app/payments/page.tsx
+          src/app/api/admin/trial-requests/route.ts
+          src/app/api/tenants/[tenantId]/route.ts
+          src/app/api/auth/repair/login/route.ts
+          src/app/workspace/subscription2/page.tsx
       - name: Build
         env:
           BaseUrl: https://build-only.invalid
