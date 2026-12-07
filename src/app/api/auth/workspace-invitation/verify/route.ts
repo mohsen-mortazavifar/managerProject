@@ -145,7 +145,7 @@ export async function POST(request: Request) {
       await tx.commit();
       return json({
         message: "شماره تأیید شد و عضویت شما در این کسب‌وکار ثبت شد. عضویت‌های دیگر شما بدون تغییر باقی می‌مانند.",
-      });;
+      });
     } catch (error) {
       try { await tx.rollback(); } catch { /* transaction may already be complete */ }
       throw error;
