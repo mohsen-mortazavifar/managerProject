@@ -51,7 +51,10 @@ BEGIN TRY
       END
     )) n(CanonicalMobile)
     WHERE u.Mobile IS NOT NULL AND LTRIM(RTRIM(u.Mobile)) <> N''
-      AND n.CanonicalMobile NOT LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+      AND (
+        u.Mobile <> n.CanonicalMobile
+        OR n.CanonicalMobile NOT LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+      )
   )
   BEGIN
     SELECT u.UserId, u.Mobile
@@ -69,7 +72,10 @@ BEGIN TRY
       END
     )) n(CanonicalMobile)
     WHERE u.Mobile IS NOT NULL AND LTRIM(RTRIM(u.Mobile)) <> N''
-      AND n.CanonicalMobile NOT LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]';
+      AND (
+        u.Mobile <> n.CanonicalMobile
+        OR n.CanonicalMobile NOT LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+      );
 
     THROW 51021, 'Cannot enforce unique mobile accounts: non-canonical or invalid mobile values must be reviewed first.', 1;
   END;
