@@ -1,11 +1,30 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { getBearerToken, getBearerUser, hashAccessToken, type JwtUser } from "@/lib/auth/jwt";
-import { hasActiveSubscriptionForUser } from "@/lib/auth/subscription";
+import { hasActiveSubscriptionForTenant } from "@/lib/auth/subscription";
 
 export type AuthGuardResult =
   | { ok: true; user: JwtUser }
   | { ok: false; response: NextResponse };
+
+const tenantSelectionExemptPaths = new Set([
+  "/api/auth/me",
+  "/api/auth/logout",
+  "/api/auth/workspaces",
+  "/api/auth/workspace/select",
+]);
+
+const ownerSubscriptionExemptPaths = new Set([
+  "/api/auth/me",
+  "/api/auth/logout",
+  "/api/auth/workspaces",
+  "/api/auth/workspace/select",
+  "/api/available-plans",
+  "/api/subscription-orders",
+  "/api/subscription-orders/receipt",
+  "/api/tenants/current-status",
+  "/api/auth/owner-password/set",
+]);
 
 export async function requireAuth(request: Request): Promise<AuthGuardResult> {
   const bearerToken = getBearerToken(request);
@@ -63,48 +82,56 @@ export async function requireAuth(request: Request): Promise<AuthGuardResult> {
     const isSystemAdmin = Boolean(user.IsSystemAdmin);
     const isPlatformUser = Boolean(user.IsPlatformUser) || isSystemAdmin;
     const pathname = new URL(request.url).pathname;
+    const isTenantSelectionExempt = tenantSelectionExemptPaths.has(pathname);
+    let selectedTenantIsOwner = false;
 
-    // Owners may reach only the subscription and account-recovery flow without
-    // an active plan. Require one unambiguous active owner tenant.
-    const ownerSubscriptionExemptPaths = new Set([
-      "/api/auth/me",
-      "/api/auth/logout",
-      "/api/available-plans",
-      "/api/subscription-orders",
-      "/api/subscription-orders/receipt",
-      "/api/tenants/current-status",
-      "/api/auth/owner-password/set",
-    ]);
-    const alwaysExemptPaths = new Set(["/api/auth/logout"]);
-    let mayUseOwnerSubscriptionFlow = false;
-
-    if (!isPlatformUser && ownerSubscriptionExemptPaths.has(pathname)) {
-      const ownerMembership = await pool.request()
+    if (!isPlatformUser && tokenUser.tenantId) {
+      const membership = await pool.request()
         .input("userId", sql.BigInt, user.UserId)
+        .input("tenantId", sql.BigInt, tokenUser.tenantId)
         .query(`
-          SELECT TOP (2) t.TenantId
+          SELECT TOP (1) tu.IsOwner
           FROM dbo.TenantUsers tu
           INNER JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
           WHERE tu.UserId = @userId
-            AND tu.IsOwner = 1
+            AND tu.TenantId = @tenantId
             AND tu.IsActive = 1
             AND t.DeletedAt IS NULL
             AND t.Status IN (N'Active', N'Pending')
-          ORDER BY t.TenantId;
         `);
-      mayUseOwnerSubscriptionFlow = ownerMembership.recordset.length === 1;
+      if (!membership.recordset[0]) {
+        return {
+          ok: false,
+          response: NextResponse.json(
+            { error: "عضویت فعال در فضای کاری انتخاب‌شده وجود ندارد. دوباره فضای کاری را انتخاب کنید.", code: "TENANT_ACCESS_REVOKED" },
+            { status: 403, headers: { "Cache-Control": "no-store" } },
+          ),
+        };
+      }
+      selectedTenantIsOwner = Boolean(membership.recordset[0].IsOwner);
+    } else if (!isPlatformUser && !isTenantSelectionExempt) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "ابتدا فضای کاری موردنظر را انتخاب کنید.", code: "TENANT_SELECTION_REQUIRED" },
+          { status: 409, headers: { "Cache-Control": "no-store" } },
+        ),
+      };
     }
 
-    if (!isPlatformUser && !alwaysExemptPaths.has(pathname) && !mayUseOwnerSubscriptionFlow) {
-      const hasSubscription = await hasActiveSubscriptionForUser(String(user.UserId));
-      if (!hasSubscription) {
+    const mayUseOwnerSubscriptionFlow =
+      !isPlatformUser && Boolean(tokenUser.tenantId) && selectedTenantIsOwner &&
+      ownerSubscriptionExemptPaths.has(pathname);
+
+    if (!isPlatformUser && !isTenantSelectionExempt && !mayUseOwnerSubscriptionFlow) {
+      if (!tokenUser.tenantId || !(await hasActiveSubscriptionForTenant(tokenUser.tenantId))) {
         return {
           ok: false,
           response: NextResponse.json(
             {
-              error: "اشتراک فعال ندارید یا اعتبار آن به پایان رسیده است. برای خرید یا تمدید اشتراک اقدام کنید.",
+              error: "اشتراک فعال برای این کسب‌وکار وجود ندارد یا اعتبار آن به پایان رسیده است. برای خرید یا تمدید اشتراک اقدام کنید.",
               code: "SUBSCRIPTION_REQUIRED",
-              redirectTo: isPlatformUser ? "/" : "/workspace/subscription2",
+              redirectTo: "/workspace/subscription2",
             },
             { status: 403, headers: { "Cache-Control": "no-store" } },
           ),
@@ -120,6 +147,7 @@ export async function requireAuth(request: Request): Promise<AuthGuardResult> {
         fullName: String(user.FullName),
         isSystemAdmin,
         isPlatformUser,
+        ...(tokenUser.tenantId ? { tenantId: tokenUser.tenantId } : {}),
       },
     };
   } catch {
