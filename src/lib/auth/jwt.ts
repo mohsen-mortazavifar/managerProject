@@ -91,7 +91,7 @@ export function verifyAccessToken(token: string): JwtUser | null {
       typeof payload.fullName !== "string" ||
       typeof payload.isSystemAdmin !== "boolean" ||
       typeof payload.isPlatformUser !== "boolean" ||
-      (payload.tenantId !== undefined && (typeof payload.tenantId !== "string" || !/^\\d{1,19}$/.test(payload.tenantId)))
+      (payload.tenantId !== undefined && (typeof payload.tenantId !== "string" || !/^\d{1,19}$/.test(payload.tenantId)))
     ) return null;
 
     return {
