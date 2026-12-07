@@ -128,7 +128,7 @@ export async function getSubscriptionAccessForTenant(
         INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId = s.SubscriptionPlanId
         WHERE s.TenantId = tenant.TenantId
           AND s.EndsAt <= @Now
-          AND s.Status IN (N'Active', N'Expired')
+          AND s.Status IN (N'Active', N'Expired', N'Reserved')
           AND (
             s.Status = N'Active'
             OR EXISTS (
