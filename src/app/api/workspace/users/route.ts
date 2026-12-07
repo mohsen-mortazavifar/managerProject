@@ -13,15 +13,17 @@ const json = (body: object, status = 200) =>
     headers: { "Cache-Control": "no-store" },
   });
 
-async function getOwnerTenant(userId: string) {
+async function getOwnerTenant(userId: string, tenantId: string) {
   const pool = await getSqlPool();
   const result = await pool.request()
     .input("userId", sql.BigInt, userId)
+    .input("tenantId", sql.BigInt, tenantId)
     .query(`
       SELECT TOP (1) tu.TenantId
       FROM dbo.TenantUsers tu
       INNER JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
       WHERE tu.UserId = @userId
+        AND tu.TenantId = @tenantId
         AND tu.IsActive = 1
         AND tu.IsOwner = 1
         AND t.DeletedAt IS NULL
@@ -40,7 +42,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const tenant = await getOwnerTenant(auth.user.userId);
+    const tenant = await getOwnerTenant(auth.user.userId, auth.user.tenantId!);
     if (!tenant) {
       return json({ error: "دسترسی مالک کسب‌وکار لازم است یا کسب‌وکار هنوز فعال نشده است." }, 403);
     }
