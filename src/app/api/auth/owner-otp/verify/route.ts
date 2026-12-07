@@ -196,6 +196,18 @@ export async function POST(request: Request) {
           return respond({ error: "همکاران باید با شماره موبایل و رمز عبور وارد شوند. اگر رمز ندارید، از مالک کسب‌وکار بخواهید آن را تعیین کند." }, 403);
         }
         const isPlatformUser = Boolean(userRow.IsPlatformUser);
+        if (!isPlatformUser) {
+          const activeMemberships = await new sql.Request(tx)
+            .input("userId", sql.BigInt, userRow.UserId)
+            .query("SELECT TOP (2) TenantUserId FROM dbo.TenantUsers WHERE UserId = @userId AND IsActive = 1 ORDER BY TenantUserId;");
+          if (activeMemberships.recordset.length > 1) {
+            await tx.rollback();
+            return respond({
+              error: "برای این حساب بیش از یک عضویت فعال ثبت شده است. ابتدا باید وضعیت عضویت‌ها اصلاح شود.",
+              code: "MULTIPLE_ACTIVE_TENANTS",
+            }, 409);
+          }
+        }
         if (isPlatformUser && !(await hasActiveSubscriptionForUser(String(userRow.UserId)))) {
           await tx.commit();
           return respond({
