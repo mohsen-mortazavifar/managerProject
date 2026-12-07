@@ -138,7 +138,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const tenant = await getOwnerTenant(auth.user.userId);
+    const tenant = await getOwnerTenant(auth.user.userId, auth.user.tenantId!);
     if (!tenant) {
       return json({ error: "دسترسی مالک کسب‌وکار لازم است یا کسب‌وکار هنوز فعال نشده است." }, 403);
     }
@@ -260,7 +260,7 @@ export async function PATCH(request: Request) {
     return json({ error: "وضعیت یا نقش انتخاب‌شده معتبر نیست." }, 400);
   }
   try {
-    const tenant = await getOwnerTenant(auth.user.userId);
+    const tenant = await getOwnerTenant(auth.user.userId, auth.user.tenantId!);
     if (!tenant) return json({ error: "این عملیات فقط برای مالک کسب‌وکار مجاز است." }, 403);
     const pool = await getSqlPool();
     const tx = new sql.Transaction(pool);
