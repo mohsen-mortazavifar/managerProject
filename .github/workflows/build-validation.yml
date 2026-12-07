@@ -5,7 +5,9 @@ on:
     branches:
       - feature/subscription-orders-access-control
       - feature/sms-wallet-billing
+      - feature/subscription-lifecycle-access
       - feature/sms-wallet-admin-responsive-ui
+      - feature/subscription-lifecycle-access
   pull_request:
     branches:
       - feature/subscription-orders-access-control
