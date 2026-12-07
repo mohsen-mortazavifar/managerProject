@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireSystemAdmin } from "@/lib/auth/guard";
+import { notifyRepairSubscriptionCacheInvalidation } from "@/lib/auth/repair-cache-invalidation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -103,6 +104,7 @@ export async function PATCH(request: Request) {
         COMMIT TRANSACTION;
         SELECT @TenantId AS TenantId,@SubscriptionId AS SubscriptionId,@decision AS Status;
       `);
+    await notifyRepairSubscriptionCacheInvalidation(result.recordset[0].TenantId);
     return NextResponse.json({ request: {
       tenantId: String(result.recordset[0].TenantId),
       subscriptionId: String(result.recordset[0].SubscriptionId),
