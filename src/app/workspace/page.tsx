@@ -117,6 +117,7 @@ export default function WorkspacePage() {
       <header className="workspace-topbar">
         <div className="workspace-brand"><span>RM</span><div><strong>Repair Master</strong><small>پنل کسب‌وکار</small></div></div>
         <div className="workspace-top-actions">
+          <button className="workspace-refresh" onClick={() => router.push("/workspace/select")}><Building2 size={16} /> تغییر فضای کاری</button>
           <button className="workspace-refresh" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={16} /> به‌روزرسانی</button>
           <button className="workspace-logout" onClick={() => void logout()}><LogOut size={16} /> خروج</button>
         </div>
