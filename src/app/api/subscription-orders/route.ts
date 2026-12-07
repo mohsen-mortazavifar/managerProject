@@ -57,7 +57,7 @@ export async function POST(request:Request){
  const planId=(body as {subscriptionPlanId?:unknown}|null)?.subscriptionPlanId;
  if(typeof planId!=="string"||!/^[1-9]\d{0,18}$/.test(planId))return fail("شناسه پلن معتبر نیست.",400);
  try{
-  const pool=await getSqlPool(),tenant=await getOwnerTenant(auth.user.userId);
+  const pool=await getSqlPool(),tenant=auth.user.tenantId ? await getOwnerTenant(auth.user.userId,auth.user.tenantId) : undefined;
   if(!tenant)return fail("فقط مالک کسب‌وکار می‌تواند درخواست اشتراک ثبت کند.",403);
   if(tenant.Status==="Suspended")return fail("کسب‌وکار تعلیق شده است و امکان سفارش ندارد.",403);
   const result=await pool.request().input("tenantId",sql.BigInt,tenant.TenantId).input("planId",sql.BigInt,planId).input("userId",sql.BigInt,auth.user.userId).query(`
