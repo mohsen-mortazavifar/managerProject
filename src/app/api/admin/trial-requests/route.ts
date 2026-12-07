@@ -72,6 +72,8 @@ export async function PATCH(request: Request) {
         BEGIN
           UPDATE dbo.Subscriptions SET Status=N'Expired',UpdatedAt=SYSUTCDATETIME()
           WHERE TenantId=@TenantId AND Status=N'Active' AND EndsAt<=SYSUTCDATETIME();
+          UPDATE dbo.Subscriptions SET Status=N'Expired',UpdatedAt=SYSUTCDATETIME()
+          WHERE TenantId=@TenantId AND Status=N'Reserved' AND EndsAt<=SYSUTCDATETIME();
           IF EXISTS(SELECT 1 FROM dbo.Subscriptions WHERE TenantId=@TenantId AND Status=N'Reserved')
             THROW 51103,'RESERVED_SUBSCRIPTION_EXISTS',1;
           SELECT TOP(1) @ActiveSubscriptionId=SubscriptionId,@ActiveEndsAt=EndsAt
