@@ -34,6 +34,9 @@ export async function POST(request: Request) {
       typeof input.tenantDatabaseId !== "string" || !/^\d{1,19}$/.test(input.tenantDatabaseId)) {
     return respond({ error: "Invalid tenant database request." }, 400);
   }
+  if (user.tenantId !== input.tenantId) {
+    return respond({ error: "The requested tenant is not the selected tenant for this session." }, 403);
+  }
 
   try {
     const pool = await getSqlPool();
