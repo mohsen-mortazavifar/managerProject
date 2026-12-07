@@ -167,6 +167,15 @@ BEGIN TRY
         CONSTRAINT DF_TenantMembershipTransfers_TransferredAt DEFAULT SYSUTCDATETIME()
     );
 
+  END;
+
+  IF OBJECT_ID(N'dbo.TenantMembershipTransfers', N'U') IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM sys.indexes
+      WHERE object_id = OBJECT_ID(N'dbo.TenantMembershipTransfers')
+        AND name = N'IX_TenantMembershipTransfers_UserId_TransferredAt'
+    )
+  BEGIN
     CREATE INDEX IX_TenantMembershipTransfers_UserId_TransferredAt
       ON dbo.TenantMembershipTransfers(UserId, TransferredAt DESC);
   END;
