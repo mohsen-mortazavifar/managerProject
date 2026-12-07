@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const input = body as { token?: unknown; challengeId?: unknown; mobile?: unknown; code?: unknown; confirmTransfer?: unknown };
   if (typeof input.token !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(input.token) ||
       typeof input.challengeId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.challengeId) ||
-      typeof input.mobile !== "string" || typeof input.code !== "string" || !/^\\d{6}$/.test(input.code) ||
+      typeof input.mobile !== "string" || typeof input.code !== "string" || !/^\d{6}$/.test(input.code) ||
       (input.confirmTransfer !== undefined && typeof input.confirmTransfer !== "boolean")) {
     return json({ error: "کد یا اطلاعات درخواست معتبر نیست." }, 400);
   }
