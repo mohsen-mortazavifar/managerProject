@@ -9,12 +9,12 @@ export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();
 
-async function ownerTenant(userId: string) {
+async function ownerTenant(userId: string, tenantId: string) {
   const pool = await getSqlPool();
-  const result = await pool.request().input("userId", sql.BigInt, userId).query(`
+  const result = await pool.request().input("userId", sql.BigInt, userId).input("tenantId", sql.BigInt, tenantId).query(`
     SELECT TOP (1) tu.TenantId
     FROM dbo.TenantUsers tu JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
-    WHERE tu.UserId = @userId AND tu.IsOwner = 1 AND tu.IsActive = 1
+    WHERE tu.UserId = @userId AND tu.TenantId = @tenantId AND tu.IsOwner = 1 AND tu.IsActive = 1
       AND t.DeletedAt IS NULL AND t.Status = N'Active'
     ORDER BY t.CreatedAt DESC;
   `);
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
   if (auth.user.isPlatformUser) return json({ error: "این بخش مخصوص مالک کسب‌وکار است." }, 403);
   try {
-    const tenant = await ownerTenant(auth.user.userId);
+    const tenant = await ownerTenant(auth.user.userId, auth.user.tenantId!);
     if (!tenant) return json({ error: "دسترسی مالک کسب‌وکار لازم است یا کسب‌وکار هنوز فعال نشده است." }, 403);
     const pool = await getSqlPool();
     const result = await pool.request().input("tenantId", sql.BigInt, tenant.TenantId).query(`
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     return json({ error: "نقش انتخاب‌شده معتبر نیست." }, 400);
   }
   try {
-    const tenant = await ownerTenant(auth.user.userId);
+    const tenant = await ownerTenant(auth.user.userId, auth.user.tenantId!);
     if (!tenant) return json({ error: "دسترسی مالک کسب‌وکار لازم است یا کسب‌وکار هنوز فعال نشده است." }, 403);
     const tenantRoles = await getTenantSecurityRoles(tenant.TenantId);
     const selectedRole = tenantRoles.find((role) => role.roleId === String(roleId));
@@ -98,7 +98,7 @@ export async function PATCH(request: Request) {
   const id = (body as { invitationId?: unknown }).invitationId;
   if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "شناسه دعوت‌نامه معتبر نیست." }, 400);
   try {
-    const tenant = await ownerTenant(auth.user.userId);
+    const tenant = await ownerTenant(auth.user.userId, auth.user.tenantId!);
     if (!tenant) return json({ error: "دسترسی مالک لازم است." }, 403);
     const pool = await getSqlPool();
     const result = await pool.request().input("tenantId", sql.BigInt, tenant.TenantId)
