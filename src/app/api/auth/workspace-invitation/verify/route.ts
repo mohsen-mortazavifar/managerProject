@@ -115,6 +115,11 @@ export async function POST(request: Request) {
         }, 409);
       }
 
+      const consumed = await new sql.Request(tx)
+        .input("challengeId", sql.UniqueIdentifier, input.challengeId)
+        .query("UPDATE dbo.WorkspaceInviteOtpChallenges SET ConsumedAt = SYSUTCDATETIME() WHERE ChallengeId = @challengeId AND ConsumedAt IS NULL;");
+      if (consumed.rowsAffected[0] !== 1) throw new Error("OTP_CHALLENGE_ALREADY_CONSUMED");
+
       if (previousMembership) {
         const deactivated = await new sql.Request(tx)
           .input("tenantUserId", sql.BigInt, previousMembership.TenantUserId)
