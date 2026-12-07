@@ -28,9 +28,10 @@ export async function POST(request: Request) {
   try { body = await request.json(); } catch { return respond({ error: "Invalid request." }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return respond({ error: "Invalid request." }, 400);
 
-  const input = body as { mobile?: unknown; password?: unknown };
+  const input = body as { mobile?: unknown; password?: unknown; tenantId?: unknown };
   if (typeof input.mobile !== "string" || typeof input.password !== "string" ||
-    input.password.length < 1 || input.password.length > 1024) {
+    input.password.length < 1 || input.password.length > 1024 ||
+    (input.tenantId !== undefined && (typeof input.tenantId !== "string" || !/^\d{1,19}$/.test(input.tenantId)))) {
     return respond({ error: "Invalid credentials." }, 400);
   }
 
@@ -57,7 +58,8 @@ export async function POST(request: Request) {
       return respond({ error: "موبایل یا پسورد اشتباه است." }, 401);
     }
 
-    const found = await pool.request().input("userId", sql.BigInt, user.UserId).query(`
+    const found = await pool.request().input("userId", sql.BigInt, user.UserId)
+      .input("tenantId", sql.BigInt, typeof input.tenantId === "string" ? input.tenantId : null).query(`
       ;WITH ActiveTenantDatabases AS (
         SELECT TenantDatabaseId, TenantId, DatabaseName, ServerName, SchemaVersion, CreatedAt,
           ROW_NUMBER() OVER (
@@ -73,6 +75,7 @@ export async function POST(request: Request) {
       INNER JOIN dbo.Tenants t ON t.TenantId=tu.TenantId
       INNER JOIN ActiveTenantDatabases td ON td.TenantId=t.TenantId AND td.RowNumber=1
       WHERE tu.UserId=@userId AND tu.IsActive=1 AND t.Status=N'Active' AND t.DeletedAt IS NULL
+        AND (@tenantId IS NULL OR tu.TenantId = @tenantId)
       ORDER BY tu.IsOwner DESC, tu.TenantUserId;
     `);
     if (found.recordset.length === 0) {
@@ -80,7 +83,17 @@ export async function POST(request: Request) {
       return respond({ error: "بانک اطلاعاتی فعالی برای این کسب و کار موجود نیست." }, 403);
     }
     if (found.recordset.length > 1) {
-      return respond({ error: "Multiple active businesses require explicit selection.", code: "MULTIPLE_ACTIVE_TENANTS" }, 409);
+      return respond({
+        error: "برای ورود، فضای کاری موردنظر را انتخاب کنید.",
+        code: "TENANT_SELECTION_REQUIRED",
+        workspaces: found.recordset.map((item) => ({
+          tenantId: String(item.TenantId), tenantName: String(item.TenantName),
+          tenantCode: String(item.TenantCode), isOwner: Boolean(item.IsOwner),
+        })),
+      }, 409);
+    }
+    if (input.tenantId && found.recordset.length !== 1) {
+      return respond({ error: "عضویت فعال در فضای کاری انتخاب‌شده وجود ندارد.", code: "TENANT_ACCESS_REVOKED" }, 403);
     }
 
     const m = found.recordset[0];
@@ -99,6 +112,7 @@ export async function POST(request: Request) {
     const publicUser = {
       userId: String(user.UserId), email: user.Email == null ? "" : String(user.Email),
       fullName: String(user.FullName), isSystemAdmin: false, isPlatformUser: false,
+      tenantId: String(m.TenantId),
     };
     const accessToken = createAccessToken(publicUser);
     await recordLoginAttempt(mobile, ip, true, request);
