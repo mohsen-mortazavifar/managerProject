@@ -5,7 +5,14 @@ import { useParams } from "next/navigation";
 import { ArrowRight, Building2, CheckCircle2, KeyRound, LoaderCircle, Phone, ShieldCheck, UserRound } from "lucide-react";
 
 type InvitationInfo = { businessName: string; roleName: string; expiresAt: string };
-type ApiResult = { error?: string; message?: string; challengeId?: string; invitation?: InvitationInfo };
+type ApiResult = {
+  error?: string;
+  message?: string;
+  challengeId?: string;
+  code?: string;
+  previousTenantName?: string;
+  invitation?: InvitationInfo;
+};
 
 export default function JoinWorkspacePage() {
   const params = useParams<{ token: string }>();
@@ -19,6 +26,8 @@ export default function JoinWorkspacePage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activated, setActivated] = useState(false);
+  const [transferRequired, setTransferRequired] = useState(false);
+  const [previousTenantName, setPreviousTenantName] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -33,7 +42,7 @@ export default function JoinWorkspacePage() {
   }, [token]);
 
   async function requestCode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(""); setNotice(""); setBusy(true);
+    event.preventDefault(); setError(""); setNotice(""); setTransferRequired(false); setBusy(true);
     try {
       const response = await fetch("/api/auth/workspace-invitation/request", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -47,18 +56,27 @@ export default function JoinWorkspacePage() {
     finally { setBusy(false); }
   }
 
-  async function verifyCode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(""); setBusy(true);
+  async function verifyCode(event?: FormEvent<HTMLFormElement>, confirmTransfer = false) {
+    event?.preventDefault(); setError(""); setBusy(true);
     try {
       const response = await fetch("/api/auth/workspace-invitation/verify", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, challengeId, mobile, code })
+        body: JSON.stringify({ token, challengeId, mobile, code, ...(confirmTransfer ? { confirmTransfer: true } : {}) })
       });
       const result = await response.json() as ApiResult;
-      if (!response.ok) throw new Error(result.error || "تأیید شماره انجام نشد.");
+      if (!response.ok) {
+        if (response.status === 409 && result.code === "TRANSFER_CONFIRMATION_REQUIRED") {
+          setPreviousTenantName(result.previousTenantName || "کسب‌وکار قبلی");
+          setTransferRequired(true);
+          setNotice("");
+          return;
+        }
+        throw new Error(result.error || "تأیید شماره انجام نشد.");
+      }
       setNotice(result.message || "عضویت شما با موفقیت فعال شد.");
       setChallengeId("");
       setCode("");
+      setTransferRequired(false);
       setActivated(true);
     } catch (e) { setError(e instanceof Error ? e.message : "ارتباط با سرور برقرار نشد."); }
     finally { setBusy(false); }
@@ -74,7 +92,10 @@ export default function JoinWorkspacePage() {
         {activated ? (
           <div className="auth-form" role="status">
             <div className="auth-success"><CheckCircle2 size={22} /><span>فعال‌سازی با موفقیت انجام شد.</span></div>
-            <p className="auth-description">عضویت شما در «{invitation?.businessName || "این کسب‌وکار"}» ثبت شد. از مالک کسب‌وکار بخواهید رمز اولیه شما را در بخش کاربران تعیین کند؛ سپس با شماره موبایل و رمز عبور وارد شوید.</p>
+            <p className="auth-description">
+              عضویت شما در «{invitation?.businessName || "این کسب‌وکار"}» ثبت شد.
+              اگر قبلاً حساب کاربری داشته‌اید، رمز عبور قبلی شما حفظ شده است؛ در غیر این صورت، مالک کسب‌وکار باید رمز اولیه را برای شما تعیین کند.
+            </p>
             <a className="auth-submit" href="/owner-login"><CheckCircle2 size={17} /> رفتن به صفحه ورود</a>
           </div>
         ) : <>
@@ -101,8 +122,26 @@ export default function JoinWorkspacePage() {
             <label htmlFor="code"><KeyRound size={15} /> کد ۶ رقمی پیامک</label>
             <input id="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="123456" dir="ltr" />
             {error && <p className="auth-error" role="alert">{error}</p>}
-            <button className="auth-submit" disabled={busy || code.length !== 6} type="submit">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}{busy ? "در حال بررسی..." : "تأیید شماره و عضویت"}</button>
-            <button className="auth-secondary" type="button" onClick={() => { setChallengeId(""); setCode(""); setNotice(""); setError(""); }}>تغییر اطلاعات</button>
+            {transferRequired ? (
+              <div className="auth-form" role="alert">
+                <p className="auth-description">
+                  این شماره هم‌اکنون عضو «{previousTenantName}» است. با تأیید شما، عضویت آن کسب‌وکار غیرفعال و عضویت «{invitation.businessName}» فعال می‌شود.
+                  سوابق و اطلاعات کسب‌وکار قبلی حذف نخواهد شد. نشست‌های قبلی نیز دیگر به آن کسب‌وکار دسترسی نخواهند داشت.
+                </p>
+                <button className="auth-submit" disabled={busy || code.length !== 6} type="button" onClick={() => verifyCode(undefined, true)}>
+                  {busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}
+                  {busy ? "در حال انتقال..." : "تأیید انتقال و پذیرش دعوت"}
+                </button>
+                <button className="auth-secondary" disabled={busy} type="button" onClick={() => { setTransferRequired(false); setPreviousTenantName(""); }}>
+                  انصراف از انتقال
+                </button>
+              </div>
+            ) : (
+              <>
+                <button className="auth-submit" disabled={busy || code.length !== 6} type="submit">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}{busy ? "در حال بررسی..." : "تأیید شماره و عضویت"}</button>
+                <button className="auth-secondary" type="button" onClick={() => { setChallengeId(""); setCode(""); setNotice(""); setError(""); setTransferRequired(false); }}>تغییر اطلاعات</button>
+              </>
+            )}
           </form>
         )}
         <div className="auth-security"><ShieldCheck size={16} /><span>لینک دعوت ۷ روز اعتبار دارد و پس از پذیرش فقط یک بار قابل استفاده است.</span></div>
