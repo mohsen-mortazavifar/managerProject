@@ -142,6 +142,10 @@ export async function PATCH(request: Request) {
           SET Status = N'Expired', UpdatedAt = @Now
           WHERE TenantId = @TenantId AND Status = N'Active' AND EndsAt <= @Now;
 
+          UPDATE dbo.Subscriptions
+          SET Status = N'Expired', UpdatedAt = @Now
+          WHERE TenantId = @TenantId AND Status = N'Reserved' AND EndsAt <= @Now;
+
           IF EXISTS (
             SELECT 1 FROM dbo.Subscriptions WITH (UPDLOCK, HOLDLOCK)
             WHERE TenantId = @TenantId AND Status = N'Reserved'
