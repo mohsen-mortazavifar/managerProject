@@ -217,7 +217,11 @@ export async function PATCH(request: Request) {
           VALUES (
             N'Subscription.EffectivePeriodAssigned', N'Info', N'Subscription',
             CONVERT(NVARCHAR(100), @SubscriptionId),
-            CONCAT(N'تاریخ مؤثر اشتراک کسب‌وکار #', @TenantId, N' توسط مدیر تعیین شد.'),
+            CASE
+              WHEN @requestedStartsAt IS NULL
+                THEN CONCAT(N'دوره اشتراک کسب‌وکار #', @TenantId, N' طبق زمان‌بندی خودکار تعیین شد.')
+              ELSE CONCAT(N'تاریخ شروع مؤثر اشتراک کسب‌وکار #', @TenantId, N' توسط مدیر انتخاب شد.')
+            END,
             CONCAT(
               N'StartsAt=', CONVERT(NVARCHAR(33), @StartsAt, 126),
               N'; EndsAt=', CONVERT(NVARCHAR(33), @EndsAt, 126),
