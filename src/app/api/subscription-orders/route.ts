@@ -6,13 +6,13 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 function fail(message:string,status:number){return NextResponse.json({error:message},{status,headers:{"Cache-Control":"no-store"}});}
 
-async function getOwnerTenant(userId:string){
+async function getOwnerTenant(userId:string,tenantId:string){
  const pool=await getSqlPool();
- const r=await pool.request().input("userId",sql.BigInt,userId).query(`
+ const r=await pool.request().input("userId",sql.BigInt,userId).input("tenantId",sql.BigInt,tenantId).query(`
   SELECT TOP (1) t.TenantId,t.Name,t.Status
   FROM dbo.TenantUsers tu
   INNER JOIN dbo.Tenants t ON t.TenantId=tu.TenantId
-  WHERE tu.UserId=@userId AND tu.IsOwner=1 AND tu.IsActive=1 AND t.DeletedAt IS NULL
+  WHERE tu.UserId=@userId AND tu.TenantId=@tenantId AND tu.IsOwner=1 AND tu.IsActive=1 AND t.DeletedAt IS NULL
   ORDER BY tu.JoinedAt DESC;
  `);
  return r.recordset[0] as {TenantId: string|number;Name:string;Status:string}|undefined;
@@ -23,7 +23,7 @@ export async function GET(request:Request){
  if(auth.user.isPlatformUser)return fail("این بخش مخصوص مالک کسب‌وکار است.",403);
  if(auth.user.isSystemAdmin)return fail("این صفحه برای مالک کسب‌وکار است.",403);
  try{
-  const pool=await getSqlPool(),tenant=await getOwnerTenant(auth.user.userId);
+  const pool=await getSqlPool(),tenant=auth.user.tenantId ? await getOwnerTenant(auth.user.userId,auth.user.tenantId) : undefined;
   if(!tenant)return fail("برای این حساب، کسب‌وکار مالکیت‌شده‌ای پیدا نشد.",403);
   // Subscription state transitions are handled by scripts/subscription-worker.mjs.
   // This endpoint only reads the current state.
