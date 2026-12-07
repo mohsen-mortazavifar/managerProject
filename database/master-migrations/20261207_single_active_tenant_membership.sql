@@ -50,7 +50,7 @@ BEGIN TRY
         ELSE p.CompactMobile
       END
     )) n(CanonicalMobile)
-    WHERE u.Mobile IS NOT NULL
+    WHERE u.Mobile IS NOT NULL AND LTRIM(RTRIM(u.Mobile)) <> N''
       AND n.CanonicalMobile NOT LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
   )
   BEGIN
@@ -68,7 +68,7 @@ BEGIN TRY
         ELSE p.CompactMobile
       END
     )) n(CanonicalMobile)
-    WHERE u.Mobile IS NOT NULL
+    WHERE u.Mobile IS NOT NULL AND LTRIM(RTRIM(u.Mobile)) <> N''
       AND n.CanonicalMobile NOT LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]';
 
     THROW 51021, 'Cannot enforce unique mobile accounts: non-canonical or invalid mobile values must be reviewed first.', 1;
@@ -118,6 +118,21 @@ BEGIN TRY
     HAVING COUNT_BIG(*) > 1;
 
     THROW 51022, 'Cannot enforce unique mobile accounts: multiple central users resolve to the same mobile number.', 1;
+  END;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.Users')
+      AND name = N'CK_Users_Mobile_Canonical'
+  )
+  BEGIN
+    ALTER TABLE dbo.Users WITH CHECK
+      ADD CONSTRAINT CK_Users_Mobile_Canonical
+      CHECK (
+        Mobile IS NULL OR LTRIM(RTRIM(Mobile)) = N''
+        OR Mobile LIKE N'+989[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+      );
   END;
 
   IF NOT EXISTS (
