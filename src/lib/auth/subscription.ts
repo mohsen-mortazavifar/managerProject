@@ -255,8 +255,42 @@ export async function getSubscriptionAccessForTenant(
 
 /** Used by ManagerProject's own guards; access is based on effective dates, not worker timing. */
 export async function hasActiveSubscriptionForTenant(tenantId: string | number): Promise<boolean> {
-  const access = await getSubscriptionAccessForTenant(tenantId);
-  return access.accessLevel === "full";
+  const pool = await getSqlPool();
+  const result = await pool.request()
+    .input("tenantId", sql.BigInt, tenantId)
+    .query(`
+      SELECT TOP (1) s.SubscriptionId
+      FROM dbo.Subscriptions s
+      INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId = s.SubscriptionPlanId
+      WHERE s.TenantId = @tenantId
+        AND s.StartsAt <= SYSUTCDATETIME()
+        AND s.EndsAt > SYSUTCDATETIME()
+        AND (
+          s.Status = N'Active'
+          OR (
+            s.Status = N'Reserved'
+            AND (
+              EXISTS (
+                SELECT 1 FROM dbo.PaymentTransactions pt
+                WHERE pt.SubscriptionId = s.SubscriptionId
+                  AND pt.TenantId = s.TenantId
+                  AND pt.Status = N'Paid'
+              )
+              OR (
+                s.PriceAtSubscription = 0
+                AND p.IsTrial = 1
+                AND EXISTS (
+                  SELECT 1 FROM dbo.TenantTrialRequests tr
+                  WHERE tr.SubscriptionId = s.SubscriptionId
+                    AND tr.TenantId = s.TenantId
+                    AND tr.Status = N'Approved'
+                )
+              )
+            )
+          )
+        );
+    `);
+  return result.recordset.length > 0;
 }
 
 /**
