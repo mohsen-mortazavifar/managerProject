@@ -5,7 +5,6 @@ import { verifyPassword } from "@/lib/auth/password";
 import { createAccessToken, JWT_TTL_SECONDS } from "@/lib/auth/jwt";
 import { normalizeMobile } from "@/lib/auth/otp";
 import { checkLoginRateLimit, getLoginClientIp, recordLoginAttempt } from "@/lib/auth/rate-limit";
-import { hasActiveSubscriptionForTenant } from "@/lib/auth/subscription";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -100,15 +99,9 @@ export async function POST(request: Request) {
       return respond({ error: "بانک اطلاعاتی فضای کاری انتخاب‌شده فعال یا کامل نیست.", code: "TENANT_DATABASE_NOT_READY" }, 503);
     }
 
-    const subscriptionIsActive = await hasActiveSubscriptionForTenant(m.TenantId);
-    if (!subscriptionIsActive) {
-      await recordLoginAttempt(mobile, ip, false, request);
-      return respond({
-        error: "اشتراک شما به پایان رسیده است لطفا نسبت به تهیه و فعال سازی اشتراک  اقدام فرمائید.",
-        code: "SUBSCRIPTION_REQUIRED",
-      }, 403);
-    }
-
+    // Login remains available even when the subscription has expired.
+    // Repair resolves full/read-only/renewal-only access after the session is established.
+    
     const publicUser = {
       userId: String(user.UserId), email: user.Email == null ? "" : String(user.Email),
       fullName: String(user.FullName), isSystemAdmin: false, isPlatformUser: false,
