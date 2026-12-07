@@ -8,10 +8,10 @@ export async function GET(request:Request){
  if(auth.user.isPlatformUser)return NextResponse.json({error:"این بخش مخصوص مالک کسب‌وکار است."},{status:403,headers:{"Cache-Control":"no-store"}});
  try{
   const pool=await getSqlPool();
-  const owner=await pool.request().input("userId", sql.BigInt, auth.user.userId).query(`
+  const owner=await pool.request().input("userId", sql.BigInt, auth.user.userId).input("tenantId", sql.BigInt, auth.user.tenantId).query(`
    SELECT TOP(1) t.TenantId,t.Status FROM dbo.TenantUsers tu
    INNER JOIN dbo.Tenants t ON t.TenantId=tu.TenantId
-   WHERE tu.UserId=@userId AND tu.IsOwner=1 AND tu.IsActive=1 AND t.DeletedAt IS NULL
+   WHERE tu.UserId=@userId AND tu.TenantId=@tenantId AND tu.IsOwner=1 AND tu.IsActive=1 AND t.DeletedAt IS NULL
    ORDER BY tu.JoinedAt DESC;
   `);
   if(!owner.recordset[0])return NextResponse.json({error:"حساب مالک کسب‌وکار پیدا نشد."},{status:403});
