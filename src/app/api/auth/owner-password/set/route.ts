@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
   try {
     const pool = await getSqlPool();
-    const account = await pool.request().input("userId", sql.BigInt, auth.user.userId).query(`
+    const account = await pool.request().input("userId", sql.BigInt, auth.user.userId).input("tenantId", sql.BigInt, auth.user.tenantId).query(`
       SELECT TOP (1) MobileVerifiedAt, IsPlatformUser, IsSystemAdmin, Email, Mobile, FullName
       FROM dbo.Users WHERE UserId = @userId AND DeletedAt IS NULL AND IsActive = 1;
     `);
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       SELECT TOP (1) tu.TenantId
       FROM dbo.TenantUsers tu
       INNER JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
-      WHERE tu.UserId = @userId AND tu.IsOwner = 1 AND tu.IsActive = 1
+      WHERE tu.UserId = @userId AND tu.TenantId = @tenantId AND tu.IsOwner = 1 AND tu.IsActive = 1
         AND t.DeletedAt IS NULL AND t.Status = N'Active';
     `);
     if (!ownerMembership.recordset.length) {
