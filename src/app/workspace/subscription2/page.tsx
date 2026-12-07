@@ -9,7 +9,7 @@ const num = (n: number) => new Intl.NumberFormat("fa-IR").format(n);
 const statuses: Record<string, string> = { PendingPayment: "در انتظار پرداخت", PendingApproval: "در انتظار تأیید مدیر", Reserved: "رزرو شده", Active: "فعال", Expired: "منقضی", Cancelled: "لغوشده" };
 export default function SubscriptionPage() {
     const router = useRouter(); const [token] = useState(() => typeof window === "undefined" ? "" : sessionStorage.getItem("repairMasterAccessToken") ?? "");
-    const [plans, setPlans] = useState<Plan[]>([]); const [orders, setOrders] = useState<Order[]>([]); const [tenant, setTenant] = useState<{ name: string; status: string } | null>(null);
+    const [plans, setPlans] = useState<Plan[]>([]); const [currentTime, setCurrentTime] = useState(0); const [orders, setOrders] = useState<Order[]>([]); const [tenant, setTenant] = useState<{ name: string; status: string } | null>(null);
     const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(""); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [receiptFiles, setReceiptFiles] = useState<Record<string, File>>({}); const [receiptNotes, setReceiptNotes] = useState<Record<string, string>>({});
     const load = useCallback(async () => {
         if (!token) return; setLoading(true); setError(""); try {
@@ -21,6 +21,12 @@ export default function SubscriptionPage() {
             setPlans(pr.plans); setOrders(or.orders); setTenant(or.tenant);
         } catch { setError("ارتباط با سرور برقرار نشد."); } finally { setLoading(false); }
     }, [token, router]);
+    useEffect(() => {
+        const updateTime = () => setCurrentTime(Date.now());
+        updateTime();
+        const interval = window.setInterval(updateTime, 30000);
+        return () => window.clearInterval(interval);
+    }, []);
     useEffect(() => { if (!token) { router.replace("/owner-login"); return; } let cancelled = false; async function fetchSubscriptionData() { setLoading(true); setError(""); try { const headers = { Authorization: `Bearer ${token}` }; const [p, o] = await Promise.all([fetch("/api/available-plans", { headers, cache: "no-store" }), fetch("/api/subscription-orders", { headers, cache: "no-store" })]); const [pr, or] = await Promise.all([p.json(), o.json()]); if (cancelled) return; if ([p.status, o.status].some((s) => s === 401 || s === 403)) { if (p.status === 401 || o.status === 401) { sessionStorage.removeItem("repairMasterAccessToken"); router.replace("/owner-login"); return; } setError(pr.error || or.error || "دسترسی مالک کسب‌وکار لازم است."); return; } if (!p.ok || !o.ok) { setError(pr.error || or.error || "دریافت اطلاعات اشتراک انجام نشد."); return; } setPlans(pr.plans); setOrders(or.orders); setTenant(or.tenant); } catch { if (!cancelled) { setError("ارتباط با سرور برقرار نشد."); } } finally { if (!cancelled) { setLoading(false); } } } void fetchSubscriptionData(); return () => { cancelled = true; }; }, [token, router]);
     async function order(plan: Plan) { if (!confirm(`سفارش پلن «${plan.name}» به مبلغ ${money(plan.effectivePrice)} ثبت شود؟`)) return; setBusy(plan.subscriptionPlanId); setError(""); setNotice(""); try { const r = await fetch("/api/subscription-orders", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ subscriptionPlanId: plan.subscriptionPlanId }) }); const data = await r.json(); if (!r.ok) { setError(data.error || "ثبت سفارش انجام نشد."); return; } setNotice(data.order.status === "PendingApproval" ? "درخواست پلن آزمایشی ثبت شد و پس از بررسی مدیر سیستم اعلام نتیجه می‌شود." : "سفارش ثبت شد و تا تأیید پرداخت، اشتراک فعال نمی‌شود."); await load(); } catch { setError("ارتباط با سرور برقرار نشد."); } finally { setBusy(""); } }
     async function uploadReceipt(paymentId: string) {
@@ -41,7 +47,7 @@ export default function SubscriptionPage() {
         } catch { setError("ارتباط با سرور برقرار نشد."); }
         finally { setBusy(""); }
     }
-    const hasActivePlan = orders.some(o => (o.status === "Active" || o.status === "Reserved") && new Date(o.startsAt).getTime() <= Date.now() && new Date(o.endsAt).getTime() > Date.now());
+    const hasActivePlan = orders.some(o => (o.status === "Active" || o.status === "Reserved") && new Date(o.startsAt).getTime() <= currentTime && new Date(o.endsAt).getTime() > currentTime);
     async function logout() { try { await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${token}` } }); } catch { } finally { sessionStorage.removeItem("repairMasterAccessToken"); router.replace("/login"); } }
     return <main className="tenant-page" dir="rtl"><header className="tenant-topbar"><button className="tenant-back" onClick={() => router.push("/workspace")}><ArrowRight size={17} /> داشبورد</button><div className="tenant-brand"><span>RM</span><strong>اشتراک کسب‌وکار</strong></div><button className="tenant-logout" onClick={logout}><LogOut size={16} /> خروج</button></header>
         <section className="tenant-content"><div className="tenant-heading"><div className="tenant-title-icon"><ShoppingCart size={22} /></div><div><h1>پلن‌ها و سفارش‌های من</h1><p>{tenant ? tenant.name : "مدیریت اشتراک کسب‌وکار"}</p></div><button className="tenant-refresh" onClick={() => void load()} disabled={loading}><RefreshCw size={16} /> بروزرسانی</button>{hasActivePlan && <button className="tenant-primary" onClick={() => router.push("/workspace")}>ورود به پنل کسب‌وکار</button>}</div>
