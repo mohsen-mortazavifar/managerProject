@@ -262,7 +262,10 @@ export async function hasActiveSubscriptionForTenant(tenantId: string | number):
       SELECT TOP (1) s.SubscriptionId
       FROM dbo.Subscriptions s
       INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId = s.SubscriptionPlanId
+      INNER JOIN dbo.Tenants t ON t.TenantId = s.TenantId
       WHERE s.TenantId = @tenantId
+        AND t.DeletedAt IS NULL
+        AND t.Status = N'Active'
         AND s.StartsAt <= SYSUTCDATETIME()
         AND s.EndsAt > SYSUTCDATETIME()
         AND (
