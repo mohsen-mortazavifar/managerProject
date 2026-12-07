@@ -58,46 +58,48 @@ export async function POST(request: Request) {
       return respond({ error: "موبایل یا پسورد اشتباه است." }, 401);
     }
 
-    const found = await pool.request().input("userId", sql.BigInt, user.UserId)
+    // Resolve workspace membership independently from database provisioning.
+    // A valid active membership must remain selectable even when its database is
+    // missing/inactive or its subscription is expired.
+    const memberships = await pool.request().input("userId", sql.BigInt, user.UserId)
       .input("tenantId", sql.BigInt, typeof input.tenantId === "string" ? input.tenantId : null).query(`
-      ;WITH ActiveTenantDatabases AS (
-        SELECT TenantDatabaseId, TenantId, DatabaseName, ServerName, SchemaVersion, CreatedAt,
-          ROW_NUMBER() OVER (
-            PARTITION BY TenantId
-            ORDER BY CreatedAt DESC, TenantDatabaseId DESC
-          ) AS RowNumber
-        FROM dbo.TenantDatabases
-        WHERE IsActive = 1
-      )
-      SELECT tu.TenantUserId, tu.TenantId, tu.IsOwner, t.Name AS TenantName, t.Code AS TenantCode,
-        td.TenantDatabaseId, td.DatabaseName, td.ServerName, td.SchemaVersion
+      SELECT tu.TenantUserId, tu.TenantId, tu.IsOwner,
+        t.Name AS TenantName, t.Code AS TenantCode
       FROM dbo.TenantUsers tu
       INNER JOIN dbo.Tenants t ON t.TenantId=tu.TenantId
-      INNER JOIN ActiveTenantDatabases td ON td.TenantId=t.TenantId AND td.RowNumber=1
       WHERE tu.UserId=@userId AND tu.IsActive=1 AND t.Status=N'Active' AND t.DeletedAt IS NULL
         AND (@tenantId IS NULL OR tu.TenantId = @tenantId)
       ORDER BY tu.IsOwner DESC, tu.TenantUserId;
     `);
-    if (found.recordset.length === 0) {
+
+    if (memberships.recordset.length === 0) {
       await recordLoginAttempt(mobile, ip, false, request);
       if (input.tenantId) return respond({ error: "عضویت فعال در فضای کاری انتخاب‌شده وجود ندارد.", code: "TENANT_ACCESS_REVOKED" }, 403);
-      return respond({ error: "بانک اطلاعاتی فعالی برای این کسب و کار موجود نیست." }, 403);
+      return respond({ error: "هیچ فضای کاری فعالی برای این حساب پیدا نشد.", code: "NO_ACTIVE_WORKSPACE" }, 403);
     }
-    if (found.recordset.length > 1) {
+    if (typeof input.tenantId !== "string" && memberships.recordset.length > 1) {
       return respond({
         error: "برای ورود، فضای کاری موردنظر را انتخاب کنید.",
         code: "TENANT_SELECTION_REQUIRED",
-        workspaces: found.recordset.map((item) => ({
+        workspaces: memberships.recordset.map((item) => ({
           tenantId: String(item.TenantId), tenantName: String(item.TenantName),
           tenantCode: String(item.TenantCode), isOwner: Boolean(item.IsOwner),
         })),
       }, 409);
     }
-    if (input.tenantId && found.recordset.length !== 1) {
-      return respond({ error: "عضویت فعال در فضای کاری انتخاب‌شده وجود ندارد.", code: "TENANT_ACCESS_REVOKED" }, 403);
+
+    const m = memberships.recordset[0];
+    const databaseResult = await pool.request().input("tenantId", sql.BigInt, m.TenantId).query(`
+      SELECT TOP (1) TenantDatabaseId, DatabaseName, ServerName, SchemaVersion
+      FROM dbo.TenantDatabases
+      WHERE TenantId=@tenantId AND IsActive=1
+      ORDER BY CreatedAt DESC, TenantDatabaseId DESC;
+    `);
+    const database = databaseResult.recordset[0];
+    if (!database || !String(database.DatabaseName ?? "").trim() || !String(database.ServerName ?? "").trim()) {
+      return respond({ error: "بانک اطلاعاتی فضای کاری انتخاب‌شده فعال یا کامل نیست.", code: "TENANT_DATABASE_NOT_READY" }, 503);
     }
 
-    const m = found.recordset[0];
     const subscriptionIsActive = await hasActiveSubscriptionForTenant(m.TenantId);
     if (!subscriptionIsActive) {
       await recordLoginAttempt(mobile, ip, false, request);
@@ -107,9 +109,6 @@ export async function POST(request: Request) {
       }, 403);
     }
 
-    if (!String(m.DatabaseName ?? "").trim() || !String(m.ServerName ?? "").trim()) {
-      return respond({ error: "Business database configuration is incomplete." }, 503);
-    }
     const publicUser = {
       userId: String(user.UserId), email: user.Email == null ? "" : String(user.Email),
       fullName: String(user.FullName), isSystemAdmin: false, isPlatformUser: false,
@@ -124,8 +123,8 @@ export async function POST(request: Request) {
         isOwner: Boolean(m.IsOwner), tenantName: String(m.TenantName), tenantCode: String(m.TenantCode),
       },
       database: {
-        tenantDatabaseId: String(m.TenantDatabaseId), databaseName: String(m.DatabaseName),
-        serverName: String(m.ServerName), schemaVersion: m.SchemaVersion == null ? null : String(m.SchemaVersion),
+        tenantDatabaseId: String(database.TenantDatabaseId), databaseName: String(database.DatabaseName),
+        serverName: String(database.ServerName), schemaVersion: database.SchemaVersion == null ? null : String(database.SchemaVersion),
       },
     });
   } catch (error) {
