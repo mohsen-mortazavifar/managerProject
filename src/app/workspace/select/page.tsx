@@ -59,7 +59,7 @@ export default function WorkspaceSelectPage() {
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
         body: JSON.stringify({ tenantId })
       });
-      const result = await response.json() as { accessToken?: string; error?: string };
+      const result = await response.json() as { accessToken?: string; error?: string; workspace?: { status: string } };
       if (!response.ok || !result.accessToken) throw new Error(result.error || "انتخاب فضای کاری انجام نشد.");
       sessionStorage.setItem("repairMasterAccessToken", result.accessToken);
       router.replace(result.workspace?.status === "Pending" ? "/onboarding" : "/workspace");
