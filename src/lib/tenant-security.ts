@@ -282,3 +282,26 @@ export async function setTenantSecurityUserActive(
     await pool.close();
   }
 }
+
+/** Updates only the mirrored password hash; membership, roles and activation remain untouched. */
+export async function updateTenantSecurityUserPasswordHash(
+  tenantId: string | number | bigint,
+  masterUserId: string | number | bigint,
+  passwordHash: string,
+): Promise<void> {
+  if (!passwordHash) throw new Error("TENANT_USER_PASSWORD_HASH_REQUIRED");
+  const pool = await getTenantPool(tenantId);
+  try {
+    await pool.request()
+      .input("masterUserId", sql.BigInt, masterUserId)
+      .input("passwordHash", sql.NVarChar(300), passwordHash)
+      .query(`
+        UPDATE security.Users
+        SET PasswordHash = @passwordHash, UpdatedAt = SYSUTCDATETIME()
+        WHERE MasterUserId = @masterUserId;
+      `);
+  } finally {
+    await pool.close();
+  }
+}
+
