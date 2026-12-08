@@ -317,5 +317,9 @@ export async function PATCH(request: Request) {
       try { await tx.rollback(); } catch { /* transaction may already have ended */ }
       throw error;
     }
-  } catch { return json({ error: "تغییر وضعیت یا نقش عضو انجام نشد." }, 503); }
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("LAST_ADMIN")) return json({ error: "حداقل یک مدیر فعال باید در کسب‌وکار باقی بماند." }, 409);
+    if (error instanceof Error && error.message.includes("TENANT_USER_NOT_FOUND")) return json({ error: "حساب متناظر در دیتابیس تعمیرگاه پیدا نشد؛ وضعیت عضویت تغییر نکرد." }, 409);
+    return json({ error: "تغییر وضعیت یا نقش عضو انجام نشد." }, 503);
+  }
 }
