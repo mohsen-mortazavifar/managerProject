@@ -113,6 +113,7 @@ export async function PATCH(request: Request) {
           @CurrentStatus NVARCHAR(30),
           @SubscriptionId BIGINT,
           @DurationDays INT,
+          @PlanMaxUsers INT,
           @PlanId BIGINT,
           @TenantId BIGINT,
           @StartsAt DATETIME2(3),
@@ -154,7 +155,7 @@ export async function PATCH(request: Request) {
               AND SubscriptionId <> @SubscriptionId
           ) THROW 51005, 'RESERVED_SUBSCRIPTION_EXISTS', 1;
 
-          SELECT @DurationDays = DurationDays
+          SELECT @DurationDays = DurationDays, @PlanMaxUsers = MaxUsers
           FROM dbo.SubscriptionPlans
           WHERE SubscriptionPlanId = @PlanId;
 
@@ -212,6 +213,13 @@ export async function PATCH(request: Request) {
               EndsAt = @EndsAt,
               UpdatedAt = @Now
           WHERE SubscriptionId = @SubscriptionId;
+
+          IF @TargetStatus = N'Active'
+          BEGIN
+            UPDATE dbo.Tenants
+            SET PlanMaxUsers = @PlanMaxUsers, UpdatedAt = @Now
+            WHERE TenantId = @TenantId AND PlanMaxUsers <> @PlanMaxUsers;
+          END;
         END
         ELSE IF @status = N'Failed'
         BEGIN
