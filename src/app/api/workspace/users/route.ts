@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
-import { normalizeMobile } from "@/lib/auth/otp";
-import { getTenantSecurityRoles, getTenantSecurityUserRoleId, setTenantSecurityUserActive, setTenantSecurityUserRole, syncTenantSecurityUser } from "@/lib/tenant-security";
+import { getTenantSecurityRoles, getTenantSecurityUserRoleId, setTenantSecurityUserActive, setTenantSecurityUserRole } from "@/lib/tenant-security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -104,142 +103,11 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  const auth = await requireAuth(request);
-  if (!auth.ok) return auth.response;
-
-  if (auth.user.isPlatformUser) {
-    return json({ error: "این بخش مخصوص مالک کسب‌وکار است." }, 403);
-  }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: "درخواست نامعتبر است." }, 400);
-  }
-
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json({ error: "درخواست نامعتبر است." }, 400);
-  }
-
-  const input = body as { mobile?: unknown; roleId?: unknown };
-  if (
-    typeof input.mobile !== "string" ||
-    (typeof input.roleId !== "string" && typeof input.roleId !== "number") ||
-    !/^[0-9]+$/.test(String(input.roleId))
-  ) {
-    return json({ error: "شماره موبایل یا نقش انتخاب‌شده معتبر نیست." }, 400);
-  }
-
-  let mobile: string;
-  try { mobile = normalizeMobile(input.mobile); } catch {
-    return json({ error: "شماره موبایل معتبر نیست. شماره ایران را با 09 وارد کنید." }, 400);
-  }
-
-  try {
-    const tenant = await getOwnerTenant(auth.user.userId, auth.user.tenantId!);
-    if (!tenant) {
-      return json({ error: "دسترسی مالک کسب‌وکار لازم است یا کسب‌وکار هنوز فعال نشده است." }, 403);
-    }
-
-    const pool = await getSqlPool();
-    const tx = new sql.Transaction(pool);
-    await tx.begin();
-
-    try {
-      const userResult = await new sql.Request(tx)
-        .input("mobile", sql.NVarChar(40), mobile)
-        .query(`
-          SELECT TOP (1) UserId, IsActive, MobileVerifiedAt, PasswordHash, Mobile, FullName
-          FROM dbo.Users
-          WHERE Mobile = @mobile AND DeletedAt IS NULL;
-        `);
-      const user = userResult.recordset[0];
-
-      if (!user || !Boolean(user.IsActive) || !user.MobileVerifiedAt) {
-        await tx.rollback();
-        return json({ error: "حساب فعال و تأییدشده‌ای با این شماره پیدا نشد." }, 404);
-      }
-
-      const existing = await new sql.Request(tx)
-        .input("tenantId", sql.BigInt, tenant.TenantId)
-        .input("userId", sql.BigInt, user.UserId)
-        .query(`
-          SELECT TOP (1) TenantUserId, IsActive
-          FROM dbo.TenantUsers WITH (UPDLOCK, HOLDLOCK)
-          WHERE TenantId = @tenantId AND UserId = @userId;
-        `);
-
-      let tenantUserId: string;
-      if (existing.recordset[0]) {
-        if (Boolean(existing.recordset[0].IsActive)) {
-          await tx.rollback();
-          return json({ error: "این کاربر از قبل عضو این کسب‌وکار است." }, 409);
-        }
-
-        await new sql.Request(tx)
-          .input("tenantUserId", sql.BigInt, existing.recordset[0].TenantUserId)
-          .query(`
-            UPDATE dbo.TenantUsers
-            SET IsActive = 1
-            WHERE TenantUserId = @tenantUserId AND IsOwner = 0;
-          `);
-        tenantUserId = String(existing.recordset[0].TenantUserId);
-      } else {
-        const membership = await new sql.Request(tx)
-          .input("tenantId", sql.BigInt, tenant.TenantId)
-          .input("userId", sql.BigInt, user.UserId)
-          .query(`
-            INSERT INTO dbo.TenantUsers (TenantId, UserId, IsOwner, IsActive, JoinedAt)
-            OUTPUT INSERTED.TenantUserId
-            VALUES (@tenantId, @userId, 0, 1, SYSUTCDATETIME());
-          `);
-        tenantUserId = String(membership.recordset[0].TenantUserId);
-      }
-
-      const tenantRoles = await getTenantSecurityRoles(tenant.TenantId);
-      const selectedRole = tenantRoles.find((role) => role.roleId === String(input.roleId));
-      if (!selectedRole) throw new Error("ROLE_NOT_FOUND");
-
-      // Keep the master membership role for existing workspace authorization.
-      const masterRoleName = selectedRole.name === "Administrator" ? "TenantManager" : "TenantUser";
-      const roleResult = await new sql.Request(tx)
-        .input("roleName", sql.NVarChar(200), masterRoleName)
-        .query("SELECT TOP (1) RoleId FROM dbo.Roles WHERE Name = @roleName AND IsSystemRole = 1;");
-      const roleId = roleResult.recordset[0]?.RoleId;
-      if (!roleId) throw new Error("ROLE_NOT_FOUND");
-
-      await syncTenantSecurityUser({
-        tenantId: tenant.TenantId,
-        masterUserId: user.UserId,
-        userName: String(user.Mobile || mobile),
-        displayName: String(user.FullName || user.Mobile || mobile).slice(0, 150),
-        passwordHash: String(user.PasswordHash || ""),
-        roleId: selectedRole.roleId,
-        isActive: true,
-      });
-
-      await new sql.Request(tx)
-        .input("tenantUserId", sql.BigInt, tenantUserId)
-        .input("roleId", sql.BigInt, roleId)
-        .query(`
-          DELETE FROM dbo.UserRoles
-          WHERE TenantUserId = @tenantUserId;
-
-          INSERT INTO dbo.UserRoles (TenantUserId, RoleId, AssignedAt)
-          VALUES (@tenantUserId, @roleId, SYSUTCDATETIME());
-        `);
-
-      await tx.commit();
-      return json({ message: "کاربر به کسب‌وکار اضافه شد." }, 201);
-    } catch {
-      try { await tx.rollback(); } catch { /* transaction may already have ended */ }
-      throw new Error("MEMBER_ADD_FAILED");
-    }
-  } catch {
-    return json({ error: "افزودن کاربر انجام نشد." }, 503);
-  }
+export async function POST() {
+  return json({
+    error: "افزودن مستقیم عضو غیرفعال است. برای ایجاد یا فعال‌سازی عضویت باید دعوت‌نامه و تأیید شماره موبایل انجام شود.",
+    code: "OTP_INVITATION_REQUIRED",
+  }, 409);
 }
 
 
