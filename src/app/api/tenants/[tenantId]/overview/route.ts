@@ -17,13 +17,13 @@ export async function GET(request: Request, context: Context) {
   try {
     const pool = await getSqlPool();
     const tenantResult = await pool.request().input("tenantId", sql.BigInt, tenantId).query(`
-      SELECT TenantId, Name, Code, Status, ContactEmail, ContactMobile, CreatedAt, UpdatedAt
+      SELECT TenantId, Name, Code, Status, ContactEmail, ContactMobile, PlanMaxUsers, ExtraUsers, CreatedAt, UpdatedAt
       FROM dbo.Tenants WHERE TenantId=@tenantId AND DeletedAt IS NULL;
     `);
     const t = tenantResult.recordset[0];
     if (!t) return json({ error: "کسب‌وکار پیدا نشد." }, 404);
 
-    const [usersResult, subscriptionsResult, databasesResult, paymentsResult] = await Promise.all([
+    const [usersResult, subscriptionsResult, databasesResult, paymentsResult, capacityUsageResult] = await Promise.all([
       pool.request().input("tenantId", sql.BigInt, tenantId).query(`
         SELECT tu.TenantUserId,u.UserId,u.FullName,u.Mobile,u.Email,tu.IsOwner,tu.IsActive,tu.JoinedAt,
           STRING_AGG(r.Name,N',') AS RoleNames
@@ -53,12 +53,25 @@ export async function GET(request: Request, context: Context) {
         SELECT TOP(10) PaymentTransactionId,SubscriptionId,Amount,Status,Gateway,GatewayTransactionId,PaidAt,CreatedAt
         FROM dbo.PaymentTransactions WHERE TenantId=@tenantId
         ORDER BY CreatedAt DESC,PaymentTransactionId DESC;
+      `),
+      pool.request().input("tenantId", sql.BigInt, tenantId).query(`
+        SELECT
+          (SELECT COUNT_BIG(*) FROM dbo.TenantUsers tu
+           INNER JOIN dbo.Users u ON u.UserId=tu.UserId
+           WHERE tu.TenantId=@tenantId AND tu.IsActive=1 AND u.DeletedAt IS NULL) AS ActiveUsers,
+          (SELECT COUNT_BIG(*) FROM dbo.WorkspaceInvitations i
+           WHERE i.TenantId=@tenantId AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
+             AND i.ExpiresAt>SYSUTCDATETIME()) AS PendingInvitations;
       `)
     ]);
 
     return json({
       tenant: { tenantId:String(t.TenantId), name:String(t.Name), code:String(t.Code), status:String(t.Status),
         contactEmail:t.ContactEmail==null?"":String(t.ContactEmail), contactMobile:t.ContactMobile==null?"":String(t.ContactMobile),
+        planMaxUsers:Number(t.PlanMaxUsers??0), extraUsers:Number(t.ExtraUsers??0),
+        maxUsers:Number(t.PlanMaxUsers??0)+Number(t.ExtraUsers??0),
+        activeUsers:Number(capacityUsageResult.recordset[0]?.ActiveUsers??0),
+        pendingInvitations:Number(capacityUsageResult.recordset[0]?.PendingInvitations??0),
         createdAt:t.CreatedAt, updatedAt:t.UpdatedAt },
       users: usersResult.recordset.map(x=>({ tenantUserId:String(x.TenantUserId), userId:String(x.UserId),
         fullName:String(x.FullName), mobile:x.Mobile==null?"":String(x.Mobile), email:x.Email==null?"":String(x.Email),
