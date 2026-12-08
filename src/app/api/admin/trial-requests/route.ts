@@ -60,9 +60,9 @@ export async function PATCH(request: Request) {
       .query(`
         SET XACT_ABORT ON;
         BEGIN TRANSACTION;
-        DECLARE @TenantId BIGINT,@SubscriptionId BIGINT,@RequestStatus NVARCHAR(20),@DurationDays INT,
+        DECLARE @TenantId BIGINT,@SubscriptionId BIGINT,@RequestStatus NVARCHAR(20),@DurationDays INT,@PlanMaxUsers INT,
           @ActiveSubscriptionId BIGINT,@ActiveEndsAt DATETIME2(3),@StartAt DATETIME2(3),@EndAt DATETIME2(3);
-        SELECT @TenantId=r.TenantId,@SubscriptionId=r.SubscriptionId,@RequestStatus=r.Status,@DurationDays=p.DurationDays
+        SELECT @TenantId=r.TenantId,@SubscriptionId=r.SubscriptionId,@RequestStatus=r.Status,@DurationDays=p.DurationDays,@PlanMaxUsers=p.MaxUsers
         FROM dbo.TenantTrialRequests r WITH (UPDLOCK,HOLDLOCK)
         INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId=r.SubscriptionPlanId
         WHERE r.TrialRequestId=@requestId;
@@ -99,6 +99,14 @@ export async function PATCH(request: Request) {
         ELSE
           UPDATE dbo.Subscriptions SET Status=N'Cancelled',UpdatedAt=SYSUTCDATETIME()
           WHERE SubscriptionId=@SubscriptionId AND Status=N'PendingApproval';
+
+        IF EXISTS (
+          SELECT 1 FROM dbo.Subscriptions
+          WHERE SubscriptionId=@SubscriptionId AND Status=N'Active'
+            AND StartsAt<=SYSUTCDATETIME() AND EndsAt>SYSUTCDATETIME()
+        )
+          UPDATE dbo.Tenants SET PlanMaxUsers=@PlanMaxUsers,UpdatedAt=SYSUTCDATETIME()
+          WHERE TenantId=@TenantId AND PlanMaxUsers<>@PlanMaxUsers;
 
         UPDATE dbo.TenantTrialRequests
         SET Status=@decision,ReviewedAt=SYSUTCDATETIME(),ReviewedByUserId=@reviewerId,ReviewNote=@note
