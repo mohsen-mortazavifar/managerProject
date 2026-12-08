@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const noteValue = form.get("note");
   const note = typeof noteValue === "string" ? noteValue.trim() : "";
   const amountValue = form.get("actualPaidAmount");
-  const actualPaidAmount = typeof amountValue === "string" && /^\\d{1,15}$/.test(amountValue) ? Number(amountValue) : NaN;
+  const actualPaidAmount = typeof amountValue === "string" && /^\d{1,15}$/.test(amountValue) ? Number(amountValue) : NaN;
   if (typeof paymentId !== "string" || !/^[1-9]\d{0,18}$/.test(paymentId)) return fail("شناسه پرداخت معتبر نیست.", 400);
   if (!(file instanceof File) || file.size === 0) return fail("فایل رسید را انتخاب کنید.", 400);
   if (file.size > MAX_FILE_SIZE) return fail("حجم رسید باید حداکثر ۵ مگابایت باشد.", 413);
