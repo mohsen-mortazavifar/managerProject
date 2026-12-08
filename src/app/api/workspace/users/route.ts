@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
 import { normalizeMobile } from "@/lib/auth/otp";
-import { getTenantSecurityRoles, getTenantSecurityUserRoleId, setTenantSecurityUserRole, syncTenantSecurityUser } from "@/lib/tenant-security";
+import { getTenantSecurityRoles, getTenantSecurityUserRoleId, setTenantSecurityUserActive, setTenantSecurityUserRole, syncTenantSecurityUser } from "@/lib/tenant-security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -268,14 +268,19 @@ export async function PATCH(request: Request) {
     try {
       const memberResult = await new sql.Request(tx).input("tenantId", sql.BigInt, tenant.TenantId)
         .input("tenantUserId", sql.BigInt, input.tenantUserId)
-        .query(`SELECT TenantUserId, IsOwner FROM dbo.TenantUsers WITH (UPDLOCK, HOLDLOCK)
+        .query(`SELECT TenantUserId, UserId, IsOwner, IsActive FROM dbo.TenantUsers WITH (UPDLOCK, HOLDLOCK)
                 WHERE TenantId = @tenantId AND TenantUserId = @tenantUserId;`);
       const member = memberResult.recordset[0];
       if (!member || Boolean(member.IsOwner)) {
         await tx.rollback();
         return json({ error: "عضویت پیدا نشد یا امکان تغییر مالک وجود ندارد." }, 404);
       }
+      if (hasActiveChange && input.isActive === false && String(member.UserId) === auth.user.userId) {
+        await tx.rollback();
+        return json({ error: "نمی‌توانید حساب خودتان را غیرفعال کنید." }, 409);
+      }
       if (hasActiveChange) {
+        await setTenantSecurityUserActive(tenant.TenantId, member.UserId, Boolean(input.isActive));
         await new sql.Request(tx).input("tenantId", sql.BigInt, tenant.TenantId)
           .input("tenantUserId", sql.BigInt, input.tenantUserId).input("isActive", sql.Bit, input.isActive)
           .query(`UPDATE dbo.TenantUsers SET IsActive = @isActive
