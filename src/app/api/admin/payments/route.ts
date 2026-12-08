@@ -162,6 +162,10 @@ export async function PATCH(request: Request) {
           END
           ELSE
           BEGIN
+            -- Preserve continuity when the previous subscription ended within
+            -- the agreed three-day grace window. Outside that window, default
+            -- to payment confirmation time; an operator may still choose a
+            -- validated custom effective date in the admin UI.
             SELECT TOP (1) @StartsAt = EndsAt
             FROM dbo.Subscriptions WITH (UPDLOCK, HOLDLOCK)
             WHERE TenantId = @TenantId
@@ -169,6 +173,19 @@ export async function PATCH(request: Request) {
               AND Status = N'Active'
               AND EndsAt > @Now
             ORDER BY EndsAt DESC;
+
+            IF @StartsAt IS NULL
+            BEGIN
+              SELECT TOP (1) @StartsAt = EndsAt
+              FROM dbo.Subscriptions WITH (UPDLOCK, HOLDLOCK)
+              WHERE TenantId = @TenantId
+                AND SubscriptionId <> @SubscriptionId
+                AND Status IN (N'Active', N'Expired')
+                AND EndsAt <= @Now
+                AND DATEADD(day, 3, EndsAt) > @Now
+              ORDER BY EndsAt DESC, StartsAt DESC, SubscriptionId DESC;
+            END;
+
             IF @StartsAt IS NULL SET @StartsAt = @Now;
           END;
 
