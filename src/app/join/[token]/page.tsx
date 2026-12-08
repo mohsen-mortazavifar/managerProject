@@ -21,7 +21,9 @@ export default function JoinWorkspacePage() {
   const [fullName, setFullName] = useState("");
   const [mobile, setMobile] = useState("");
   const [challengeId, setChallengeId] = useState("");
-  const [code, setCode] = useState("");\n  const [password, setPassword] = useState("");\n  const [confirmPassword, setConfirmPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
