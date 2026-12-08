@@ -24,8 +24,8 @@ export async function GET(request: Request) {
         SELECT TOP (500)
           pt.PaymentTransactionId, pt.TenantId, t.Name AS TenantName,
           s.SubscriptionId, s.Status AS SubscriptionStatus, s.StartsAt, s.EndsAt,
-          p.Name AS PlanName, pt.Amount, pt.Status, pt.Gateway, pt.GatewayTransactionId,
-          pt.PaidAt, pt.CreatedAt, pt.ReceiptUploadedAt, pt.ReceiptFileName, pt.ReceiptNote, pt.ActualPaidAmount,
+          p.Name AS PlanName, s.PriceAtSubscription AS PlanAmount, pt.Amount, pt.Status, pt.Gateway, pt.GatewayTransactionId,
+          pt.PaidAt, pt.CreatedAt, pt.ReceiptUploadedAt, pt.ReceiptFileName, pt.ReceiptNote,\n          CASE WHEN pt.ReceiptUploadedAt IS NOT NULL THEN pt.Amount ELSE NULL END AS ActualPaidAmount,
           CASE WHEN pt.ReceiptData IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END AS HasReceipt
         FROM dbo.PaymentTransactions pt
         INNER JOIN dbo.Tenants t ON t.TenantId = pt.TenantId
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
         startsAt: row.StartsAt,
         endsAt: row.EndsAt,
         planName: String(row.PlanName),
-        amount: Number(row.Amount),
+        amount: Number(row.PlanAmount),
         status: String(row.Status),
         gateway: String(row.Gateway),
         gatewayTransactionId: row.GatewayTransactionId == null ? "" : String(row.GatewayTransactionId),
