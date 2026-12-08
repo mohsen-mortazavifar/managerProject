@@ -71,31 +71,6 @@ export async function POST(request: Request) {
     if (!selectedRole) return json({ error: "نقش انتخاب‌شده در دیتابیس کسب‌وکار وجود ندارد." }, 400);
     const roleName = selectedRole.name;
     const pool = await getSqlPool();
-    const duplicate = await pool.request()
-      .input("tenantId", sql.BigInt, tenant.TenantId)
-      .input("mobile", sql.NVarChar(40), mobile)
-      .query(`
-        SELECT
-          CASE WHEN EXISTS (
-            SELECT 1 FROM dbo.TenantUsers tu
-            INNER JOIN dbo.Users u ON u.UserId = tu.UserId
-            WHERE tu.TenantId = @tenantId AND tu.IsActive = 1
-              AND u.Mobile = @mobile AND u.DeletedAt IS NULL
-          ) THEN 1 ELSE 0 END AS AlreadyMember,
-          CASE WHEN EXISTS (
-            SELECT 1 FROM dbo.WorkspaceInvitations i
-            WHERE i.TenantId = @tenantId AND i.Mobile = @mobile
-              AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
-              AND i.ExpiresAt > SYSUTCDATETIME()
-          ) THEN 1 ELSE 0 END AS PendingInvitation;
-      `);
-    if (Boolean(duplicate.recordset[0]?.AlreadyMember)) return json({ error: "این شماره موبایل از قبل عضو فعال همین کسب‌وکار است." }, 409);
-    if (Boolean(duplicate.recordset[0]?.PendingInvitation)) return json({ error: "برای این شماره موبایل دعوت‌نامه فعالی وجود دارد." }, 409);
-    const active = await pool.request().input("tenantId", sql.BigInt, tenant.TenantId).query(`
-      SELECT COUNT_BIG(*) AS Total FROM dbo.WorkspaceInvitations
-      WHERE TenantId = @tenantId AND AcceptedAt IS NULL AND RevokedAt IS NULL AND ExpiresAt > SYSUTCDATETIME();
-    `);
-    if (Number(active.recordset[0]?.Total ?? 0) >= 20) return json({ error: "حداکثر ۲۰ دعوت‌نامه فعال مجاز است." }, 409);
     const token = randomBytes(32).toString("base64url");
     const invitationId = randomUUID();
     const challengeId = randomUUID().toLowerCase();
@@ -107,35 +82,123 @@ export async function POST(request: Request) {
     const ip = getLoginClientIp(request);
     const ipHash = ip ? digest(ip) : null;
 
-    await pool.request()
-      .input("invitationId", sql.UniqueIdentifier, invitationId)
-      .input("tokenHash", sql.VarBinary(32), digest(token))
-      .input("tenantId", sql.BigInt, tenant.TenantId)
-      .input("roleName", sql.NVarChar(200), roleName)
-      .input("mobile", sql.NVarChar(40), mobile)
-      .input("fullName", sql.NVarChar(200), fullName)
-      .input("createdByUserId", sql.BigInt, auth.user.userId)
-      .input("expiresAt", sql.DateTime2, expiresAt)
-      .query(`
-        INSERT INTO dbo.WorkspaceInvitations
-          (InvitationId, TokenHash, TenantId, RoleName, Mobile, FullName, CreatedByUserId, ExpiresAt)
-        VALUES (@invitationId, @tokenHash, @tenantId, @roleName, @mobile, @fullName, @createdByUserId, @expiresAt);
-      `);
+    // Serialize all invitation reservations for this tenant on the Tenants row.
+    // The transaction prevents concurrent requests from consuming the same final slot.
+    const tx = new sql.Transaction(pool);
+    await tx.begin();
+    try {
+      const capacityResult = await new sql.Request(tx)
+        .input("tenantId", sql.BigInt, tenant.TenantId)
+        .query(`
+          SELECT TenantId, PlanMaxUsers + ExtraUsers AS MaxUsers
+          FROM dbo.Tenants WITH (UPDLOCK, HOLDLOCK)
+          WHERE TenantId = @tenantId AND DeletedAt IS NULL AND Status = N'Active';
+        `);
+      const capacity = capacityResult.recordset[0];
+      if (!capacity) {
+        await tx.rollback();
+        return json({ error: "کسب‌وکار فعال یا قابل دسترسی نیست." }, 403);
+      }
 
-    await pool.request()
-      .input("challengeId", sql.UniqueIdentifier, challengeId)
-      .input("invitationId", sql.UniqueIdentifier, invitationId)
-      .input("mobile", sql.NVarChar(40), mobile)
-      .input("fullName", sql.NVarChar(200), fullName)
-      .input("otpHash", sql.VarBinary(32), hashOtp(challengeId, otp))
-      .input("expiresAt", sql.DateTime2, challengeExpiresAt)
-      .input("maxAttempts", sql.Int, OTP_MAX_ATTEMPTS)
-      .input("ipHash", sql.VarBinary(32), ipHash)
-      .query(`
-        INSERT INTO dbo.WorkspaceInviteOtpChallenges
-          (ChallengeId, InvitationId, Mobile, FullName, OtpHash, ExpiresAt, MaxAttempts, ClientIpHash)
-        VALUES (@challengeId, @invitationId, @mobile, @fullName, @otpHash, @expiresAt, @maxAttempts, @ipHash);
-      `);
+      const usageResult = await new sql.Request(tx)
+        .input("tenantId", sql.BigInt, tenant.TenantId)
+        .query(`
+          SELECT
+            (SELECT COUNT_BIG(*)
+             FROM dbo.TenantUsers tu
+             INNER JOIN dbo.Users u ON u.UserId = tu.UserId
+             WHERE tu.TenantId = @tenantId AND tu.IsActive = 1 AND u.DeletedAt IS NULL) AS ActiveUsers,
+            (SELECT COUNT_BIG(*)
+             FROM dbo.WorkspaceInvitations i
+             WHERE i.TenantId = @tenantId AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
+               AND i.ExpiresAt > SYSUTCDATETIME()) AS PendingInvitations;
+        `);
+      const activeUsers = Number(usageResult.recordset[0]?.ActiveUsers ?? 0);
+      const pendingInvitations = Number(usageResult.recordset[0]?.PendingInvitations ?? 0);
+      const maxUsers = Number(capacity.MaxUsers ?? 0);
+      if (activeUsers + pendingInvitations >= maxUsers) {
+        await tx.rollback();
+        return json({
+          error: maxUsers <= 0
+            ? "برای این کسب‌وکار ظرفیت کاربر فعالی از طرف پلن تخصیص داده نشده است."
+            : `ظرفیت کاربران تکمیل است. ظرفیت مجاز: ${maxUsers}، کاربران فعال: ${activeUsers}، دعوت‌های در انتظار: ${pendingInvitations}.`,
+          code: "USER_CAPACITY_EXCEEDED",
+          capacity: { maxUsers, activeUsers, pendingInvitations, availableUsers: 0 },
+        }, 409);
+      }
+
+      const duplicate = await new sql.Request(tx)
+        .input("tenantId", sql.BigInt, tenant.TenantId)
+        .input("mobile", sql.NVarChar(40), mobile)
+        .query(`
+          SELECT
+            CASE WHEN EXISTS (
+              SELECT 1 FROM dbo.TenantUsers tu
+              INNER JOIN dbo.Users u ON u.UserId = tu.UserId
+              WHERE tu.TenantId = @tenantId AND tu.IsActive = 1
+                AND u.Mobile = @mobile AND u.DeletedAt IS NULL
+            ) THEN 1 ELSE 0 END AS AlreadyMember,
+            CASE WHEN EXISTS (
+              SELECT 1 FROM dbo.WorkspaceInvitations i
+              WHERE i.TenantId = @tenantId AND i.Mobile = @mobile
+                AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
+                AND i.ExpiresAt > SYSUTCDATETIME()
+            ) THEN 1 ELSE 0 END AS PendingInvitation;
+        `);
+      if (Boolean(duplicate.recordset[0]?.AlreadyMember)) {
+        await tx.rollback();
+        return json({ error: "این شماره موبایل از قبل عضو فعال همین کسب‌وکار است." }, 409);
+      }
+      if (Boolean(duplicate.recordset[0]?.PendingInvitation)) {
+        await tx.rollback();
+        return json({ error: "برای این شماره موبایل دعوت‌نامه فعالی وجود دارد." }, 409);
+      }
+
+      const activeInvitations = await new sql.Request(tx).input("tenantId", sql.BigInt, tenant.TenantId)
+        .query(`
+          SELECT COUNT_BIG(*) AS Total FROM dbo.WorkspaceInvitations
+          WHERE TenantId = @tenantId AND AcceptedAt IS NULL AND RevokedAt IS NULL
+            AND ExpiresAt > SYSUTCDATETIME();
+        `);
+      if (Number(activeInvitations.recordset[0]?.Total ?? 0) >= 20) {
+        await tx.rollback();
+        return json({ error: "حداکثر ۲۰ دعوت‌نامه فعال مجاز است." }, 409);
+      }
+
+      await new sql.Request(tx)
+        .input("invitationId", sql.UniqueIdentifier, invitationId)
+        .input("tokenHash", sql.VarBinary(32), digest(token))
+        .input("tenantId", sql.BigInt, tenant.TenantId)
+        .input("roleName", sql.NVarChar(200), roleName)
+        .input("mobile", sql.NVarChar(40), mobile)
+        .input("fullName", sql.NVarChar(200), fullName)
+        .input("createdByUserId", sql.BigInt, auth.user.userId)
+        .input("expiresAt", sql.DateTime2, expiresAt)
+        .query(`
+          INSERT INTO dbo.WorkspaceInvitations
+            (InvitationId, TokenHash, TenantId, RoleName, Mobile, FullName, CreatedByUserId, ExpiresAt)
+          VALUES (@invitationId, @tokenHash, @tenantId, @roleName, @mobile, @fullName, @createdByUserId, @expiresAt);
+        `);
+
+      await new sql.Request(tx)
+        .input("challengeId", sql.UniqueIdentifier, challengeId)
+        .input("invitationId", sql.UniqueIdentifier, invitationId)
+        .input("mobile", sql.NVarChar(40), mobile)
+        .input("fullName", sql.NVarChar(200), fullName)
+        .input("otpHash", sql.VarBinary(32), hashOtp(challengeId, otp))
+        .input("expiresAt", sql.DateTime2, challengeExpiresAt)
+        .input("maxAttempts", sql.Int, OTP_MAX_ATTEMPTS)
+        .input("ipHash", sql.VarBinary(32), ipHash)
+        .query(`
+          INSERT INTO dbo.WorkspaceInviteOtpChallenges
+            (ChallengeId, InvitationId, Mobile, FullName, OtpHash, ExpiresAt, MaxAttempts, ClientIpHash)
+          VALUES (@challengeId, @invitationId, @mobile, @fullName, @otpHash, @expiresAt, @maxAttempts, @ipHash);
+        `);
+      await tx.commit();
+    } catch (error) {
+      try { await tx.rollback(); } catch { /* transaction may already be complete */ }
+      throw error;
+    }
 
     const sms = await sendSms(mobile, `دعوت همکاری در Repair Master\nلینک فعال‌سازی: ${inviteUrl}\nکد تأیید: ${otp}\nاعتبار کد: ۵ دقیقه`);
     if (!sms.success) {
