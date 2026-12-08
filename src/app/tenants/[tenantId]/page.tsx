@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowRight, Building2, Database, CreditCard, Users, RefreshCw, LogOut } from "lucide-react";
 
-type Tenant = { tenantId:string; name:string; code:string; status:string; contactEmail:string; contactMobile:string; createdAt:string; updatedAt:string|null };
+type Tenant = { tenantId:string; name:string; code:string; status:string; contactEmail:string; contactMobile:string; planMaxUsers:number; extraUsers:number; maxUsers:number; activeUsers:number; pendingInvitations:number; createdAt:string; updatedAt:string|null };
 type Member = { tenantUserId:string; userId:string; fullName:string; mobile:string; email:string; isOwner:boolean; isActive:boolean; joinedAt:string; roles:string[] };
 type Subscription = { subscriptionId:string; status:string; startsAt:string; endsAt:string; price:number; planName:string; durationDays:number };
 type Db = { tenantDatabaseId:string; databaseName:string; serverName:string; schemaVersion:string; isActive:boolean; createdAt:string; updatedAt:string|null; provisioningStatus:string; lastErrorCode:string; correlationId:string; provisioningUpdatedAt:string|null };
@@ -17,11 +17,11 @@ const money=(n:number)=>new Intl.NumberFormat("fa-IR").format(n)+" تومان";
 export default function TenantDetailPage(){
  const router=useRouter(); const params=useParams<{tenantId:string}>(); const tenantId=params.tenantId;
  const [data,setData]=useState<Overview|null>(null);
- const [loading,setLoading]=useState(true); const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [notice,setNotice]=useState("");
+ const [loading,setLoading]=useState(true); const [busy,setBusy]=useState(false); const [capacityBusy,setCapacityBusy]=useState(false); const [extraUsersDraft,setExtraUsersDraft]=useState("0"); const [error,setError]=useState(""); const [notice,setNotice]=useState("");
  const load=useCallback(async()=>{const accessToken=sessionStorage.getItem("repairMasterAccessToken")??"";if(!accessToken){router.replace("/login");return}try{
    const r=await fetch("/api/tenants/"+encodeURIComponent(tenantId)+"/overview",{headers:{Authorization:"Bearer "+accessToken},cache:"no-store"});
    const d=await r.json(); if(r.status===401||r.status===403){sessionStorage.removeItem("repairMasterAccessToken");router.replace("/login");return}
-   if(!r.ok)throw new Error(d.error||"دریافت اطلاعات ناموفق بود.");setData(d);setError("");
+   if(!r.ok)throw new Error(d.error||"دریافت اطلاعات ناموفق بود.");setData(d);setExtraUsersDraft(String(d.tenant.extraUsers??0));setError("");
   }catch(e){setError(e instanceof Error?e.message:"ارتباط با سرور برقرار نشد.")}finally{setLoading(false)}},[tenantId,router]);
  useEffect(()=>{const id=window.setTimeout(()=>{void load()},0);return()=>window.clearTimeout(id)},[load]);
  async function changeStatus(status:"Active"|"Suspended"){
@@ -34,6 +34,18 @@ export default function TenantDetailPage(){
    const d=await r.json();if(!r.ok)throw new Error(d.error||"تغییر وضعیت انجام نشد.");
    setNotice(status==="Suspended"?"کسب‌وکار معلق شد و دسترسی کاربران آن مسدود می‌شود.":"کسب‌وکار فعال شد.");await load();
   }catch(e){setError(e instanceof Error?e.message:"تغییر وضعیت ناموفق بود.")}finally{setBusy(false)}
+ }
+ async function saveExtraUsers(){
+  if(!data)return;
+  const value=Number(extraUsersDraft);
+  if(!Number.isSafeInteger(value)||value<0||value>10000){setError("ظرفیت اضافه باید عدد صحیح بین صفر تا ۱۰٬۰۰۰ باشد.");return}
+  const accessToken=sessionStorage.getItem("repairMasterAccessToken")??"";if(!accessToken){router.replace("/login");return}
+  setCapacityBusy(true);setError("");setNotice("");
+  try{
+   const r=await fetch("/api/tenants/"+encodeURIComponent(tenantId)+"/user-capacity",{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},body:JSON.stringify({extraUsers:value})});
+   const d=await r.json();if(!r.ok)throw new Error(d.error||"ذخیره ظرفیت اضافه انجام نشد.");
+   setNotice("ظرفیت اضافه کسب‌وکار به‌روزرسانی شد.");await load();
+  }catch(e){setError(e instanceof Error?e.message:"ذخیره ظرفیت ناموفق بود")}finally{setCapacityBusy(false)}
  }
  async function logout(){const accessToken=sessionStorage.getItem("repairMasterAccessToken")??"";try{if(accessToken)await fetch("/api/auth/logout",{method:"POST",headers:{Authorization:"Bearer "+accessToken}})}catch{}finally{sessionStorage.removeItem("repairMasterAccessToken");router.replace("/login")}}
  return <main className="tenant-page" dir="rtl"><header className="tenant-topbar">
@@ -53,6 +65,21 @@ export default function TenantDetailPage(){
    <article><span className="workspace-summary-icon"><CreditCard size={20}/></span><div><small>اشتراک</small><strong>{statusLabel[data.subscriptions[0]?.status||"Unknown"]||data.subscriptions[0]?.status||"بدون اشتراک"}</strong></div></article>
    <article><span className="workspace-summary-icon"><Database size={20}/></span><div><small>پایگاه داده</small><strong>{data.databases.length?data.databases.filter(x=>x.isActive).length+" فعال از "+data.databases.length:"ثبت نشده"}</strong></div></article>
   </div>
+  <h2 className="subscription-section-title">ظرفیت کاربران</h2>
+  <section className="tenant-table-wrap" style={{padding:"16px"}}>
+   <table className="tenant-table"><tbody>
+    <tr><th>ظرفیت پلن</th><td>{data.tenant.planMaxUsers} نفر</td><th>ظرفیت اضافه</th><td>{data.tenant.extraUsers} نفر</td></tr>
+    <tr><th>ظرفیت نهایی</th><td><strong>{data.tenant.maxUsers} نفر</strong></td><th>کاربران فعال</th><td>{data.tenant.activeUsers} نفر</td></tr>
+    <tr><th>دعوت‌های در انتظار</th><td>{data.tenant.pendingInvitations} نفر</td><th>ظرفیت باقی‌مانده</th><td>{Math.max(0,data.tenant.maxUsers-data.tenant.activeUsers-data.tenant.pendingInvitations)} نفر</td></tr>
+   </tbody></table>
+   <div style={{display:"flex",alignItems:"end",gap:"12px",flexWrap:"wrap",marginTop:"16px"}}>
+    <label style={{display:"grid",gap:"6px",minWidth:"220px"}}>افزایش ظرفیت اضافه
+     <input type="number" min="0" max="10000" step="1" value={extraUsersDraft} onChange={e=>setExtraUsersDraft(e.target.value)} />
+    </label>
+    <button className="tenant-primary" disabled={capacityBusy} onClick={()=>void saveExtraUsers()}>{capacityBusy?"در حال ذخیره...":"ذخیره ظرفیت اضافه"}</button>
+   </div>
+   <p className="tenant-note">ظرفیت پلن به‌صورت خودکار از اشتراک مؤثر دریافت می‌شود. فقط ظرفیت اضافه توسط مدیر پلتفرم قابل تغییر است. کاهش ظرفیت، کاربران فعال را غیرفعال نمی‌کند.</p>
+  </section>
   <h2 className="subscription-section-title">اطلاعات شرکت</h2><section className="tenant-table-wrap"><table className="tenant-table"><tbody>
    <tr><th>ایمیل تماس</th><td>{data.tenant.contactEmail||"—"}</td><th>تلفن</th><td>{data.tenant.contactMobile||"—"}</td></tr>
    <tr><th>آخرین بروزرسانی</th><td>{date(data.tenant.updatedAt)}</td><th>وضعیت</th><td>{statusLabel[data.tenant.status]||data.tenant.status}</td></tr>
