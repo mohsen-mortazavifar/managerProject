@@ -53,6 +53,33 @@ export async function POST(request: Request) {
         await tx.commit(); return json({ error: "کد معتبر نیست یا منقضی شده است." }, 400);
       }
 
+      // Re-check the active-member limit while holding the same tenant-row lock
+      // used by invitation creation. Pending invitations already reserved capacity.
+      const capacityResult = await new sql.Request(tx)
+        .input("tenantId", sql.BigInt, row.TenantId)
+        .query(`
+          SELECT t.PlanMaxUsers + t.ExtraUsers AS MaxUsers
+          FROM dbo.Tenants t WITH (UPDLOCK, HOLDLOCK)
+          WHERE t.TenantId = @tenantId AND t.DeletedAt IS NULL AND t.Status = N'Active';
+        `);
+      const maxUsers = Number(capacityResult.recordset[0]?.MaxUsers ?? 0);
+      const activeUsersResult = await new sql.Request(tx)
+        .input("tenantId", sql.BigInt, row.TenantId)
+        .query(`
+          SELECT COUNT_BIG(*) AS Total
+          FROM dbo.TenantUsers tu
+          INNER JOIN dbo.Users u ON u.UserId = tu.UserId
+          WHERE tu.TenantId = @tenantId AND tu.IsActive = 1 AND u.DeletedAt IS NULL;
+        `);
+      const activeUsers = Number(activeUsersResult.recordset[0]?.Total ?? 0);
+      if (activeUsers >= maxUsers) {
+        await tx.rollback();
+        return json({
+          error: "ظرفیت کاربران این کسب‌وکار تکمیل شده است. مدیر کسب‌وکار باید ظرفیت را از مدیر پلتفرم افزایش دهد یا یک عضویت را غیرفعال کند.",
+          code: "USER_CAPACITY_EXCEEDED",
+        }, 409);
+      }
+
       let userResult = await new sql.Request(tx).input("mobile", sql.NVarChar(40), mobile)
         .query("SELECT TOP (1) UserId, IsActive, DeletedAt, PasswordHash, FullName, Mobile FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE Mobile = @mobile;");
       let user = userResult.recordset[0];
