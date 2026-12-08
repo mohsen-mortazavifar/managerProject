@@ -23,12 +23,16 @@ export async function POST(request: Request) {
   try {
     const pool = await getSqlPool();
     const invite = await pool.request().input("tokenHash", sql.VarBinary(32), digest(input.token)).query(`
-      SELECT TOP (1) InvitationId, TenantId, RoleName
+      SELECT TOP (1) InvitationId, TenantId, RoleName, Mobile AS InvitedMobile, FullName AS InvitedFullName
       FROM dbo.WorkspaceInvitations
       WHERE TokenHash = @tokenHash AND AcceptedAt IS NULL AND RevokedAt IS NULL AND ExpiresAt > SYSUTCDATETIME();
     `);
     const invitation = invite.recordset[0];
     if (!invitation) return json({ error: "این دعوت‌نامه معتبر نیست یا منقضی شده است." }, 404);
+    if ((invitation.InvitedMobile && String(invitation.InvitedMobile) !== mobile) ||
+        (invitation.InvitedFullName && String(invitation.InvitedFullName).trim() !== fullName)) {
+      return json({ error: "نام یا شماره موبایل با اطلاعات دعوت‌نامه مطابقت ندارد." }, 400);
+    }
     const clientIp = getLoginClientIp(request);
     const ipHash = clientIp ? digest(clientIp) : null;
     const limits = await pool.request().input("mobile", sql.NVarChar(40), mobile)
@@ -77,13 +81,13 @@ export async function GET(request: Request) {
   try {
     const pool = await getSqlPool();
     const result = await pool.request().input("tokenHash", sql.VarBinary(32), digest(token)).query(`
-      SELECT TOP (1) t.Name AS BusinessName, i.RoleName, i.ExpiresAt
+      SELECT TOP (1) t.Name AS BusinessName, i.RoleName, i.ExpiresAt, i.Mobile, i.FullName
       FROM dbo.WorkspaceInvitations i JOIN dbo.Tenants t ON t.TenantId = i.TenantId
       WHERE i.TokenHash = @tokenHash AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
         AND i.ExpiresAt > SYSUTCDATETIME() AND t.DeletedAt IS NULL AND t.Status = N'Active';
     `);
     const row = result.recordset[0];
     if (!row) return json({ error: "این دعوت‌نامه معتبر نیست یا منقضی شده است." }, 404);
-    return json({ invitation: { businessName: String(row.BusinessName), roleName: String(row.RoleName), expiresAt: row.ExpiresAt } });
+    return json({ invitation: { businessName: String(row.BusinessName), roleName: String(row.RoleName), mobile: row.Mobile == null ? "" : String(row.Mobile), fullName: row.FullName == null ? "" : String(row.FullName), expiresAt: row.ExpiresAt } });
   } catch { return json({ error: "بررسی دعوت‌نامه انجام نشد." }, 503); }
 }
