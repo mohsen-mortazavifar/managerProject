@@ -164,6 +164,20 @@ export async function PATCH(request: Request) {
     const tx = new sql.Transaction(pool);
     await tx.begin();
     try {
+      // Serialize membership activation/deactivation with invitation reservations.
+      const tenantCapacityResult = await new sql.Request(tx)
+        .input("tenantId", sql.BigInt, tenant.TenantId)
+        .query(`
+          SELECT PlanMaxUsers + ExtraUsers AS MaxUsers
+          FROM dbo.Tenants WITH (UPDLOCK, HOLDLOCK)
+          WHERE TenantId = @tenantId AND DeletedAt IS NULL AND Status = N'Active';
+        `);
+      const maxUsers = Number(tenantCapacityResult.recordset[0]?.MaxUsers ?? 0);
+      if (!tenantCapacityResult.recordset[0]) {
+        await tx.rollback();
+        return json({ error: "کسب‌وکار فعال یا قابل دسترسی نیست." }, 403);
+      }
+
       const memberResult = await new sql.Request(tx).input("tenantId", sql.BigInt, tenant.TenantId)
         .input("tenantUserId", sql.BigInt, input.tenantUserId)
         .query(`SELECT TenantUserId, UserId, IsOwner, IsActive FROM dbo.TenantUsers WITH (UPDLOCK, HOLDLOCK)
@@ -178,6 +192,21 @@ export async function PATCH(request: Request) {
         return json({ error: "نمی‌توانید حساب خودتان را غیرفعال کنید." }, 409);
       }
       if (hasActiveChange) {
+        if (input.isActive === true && !Boolean(member.IsActive)) {
+          const activeCountResult = await new sql.Request(tx)
+            .input("tenantId", sql.BigInt, tenant.TenantId)
+            .query(`
+              SELECT COUNT_BIG(*) AS Total
+              FROM dbo.TenantUsers tu
+              INNER JOIN dbo.Users u ON u.UserId = tu.UserId
+              WHERE tu.TenantId = @tenantId AND tu.IsActive = 1 AND u.DeletedAt IS NULL;
+            `);
+          const activeCount = Number(activeCountResult.recordset[0]?.Total ?? 0);
+          if (activeCount >= maxUsers) {
+            await tx.rollback();
+            return json({ error: "ظرفیت کاربران تکمیل است؛ برای فعال‌سازی این کاربر باید ظرفیت اضافه شود یا یک عضویت دیگر غیرفعال شود.", code: "USER_CAPACITY_EXCEEDED" }, 409);
+          }
+        }
         await setTenantSecurityUserActive(tenant.TenantId, member.UserId, Boolean(input.isActive));
         await new sql.Request(tx).input("tenantId", sql.BigInt, tenant.TenantId)
           .input("tenantUserId", sql.BigInt, input.tenantUserId).input("isActive", sql.Bit, input.isActive)
