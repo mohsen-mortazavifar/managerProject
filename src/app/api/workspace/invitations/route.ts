@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
 import { getTenantSecurityRoles } from "@/lib/tenant-security";
+import { normalizeMobile } from "@/lib/auth/otp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,12 +31,13 @@ export async function GET(request: Request) {
     if (!tenant) return json({ error: "دسترسی مالک کسب‌وکار لازم است یا کسب‌وکار هنوز فعال نشده است." }, 403);
     const pool = await getSqlPool();
     const result = await pool.request().input("tenantId", sql.BigInt, tenant.TenantId).query(`
-      SELECT InvitationId, RoleName, ExpiresAt, AcceptedAt, RevokedAt, CreatedAt
+      SELECT InvitationId, RoleName, Mobile, FullName, ExpiresAt, AcceptedAt, RevokedAt, CreatedAt
       FROM dbo.WorkspaceInvitations WHERE TenantId = @tenantId
       ORDER BY CreatedAt DESC;
     `);
     return json({ invitations: result.recordset.map((r) => ({
       invitationId: String(r.InvitationId), roleName: String(r.RoleName),
+      mobile: r.Mobile == null ? "" : String(r.Mobile), fullName: r.FullName == null ? "" : String(r.FullName),
       expiresAt: r.ExpiresAt, acceptedAt: r.AcceptedAt, revokedAt: r.RevokedAt, createdAt: r.CreatedAt, isExpired: new Date(r.ExpiresAt).getTime() <= Date.now()
     })) });
   } catch { return json({ error: "دریافت دعوت‌نامه‌ها انجام نشد." }, 503); }
@@ -48,10 +50,17 @@ export async function POST(request: Request) {
   let body: unknown;
   try { body = await request.json(); } catch { return json({ error: "درخواست نامعتبر است." }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "درخواست نامعتبر است." }, 400);
-  const roleId = (body as { roleId?: unknown }).roleId;
+  const input = body as { roleId?: unknown; mobile?: unknown; fullName?: unknown };
+  const roleId = input.roleId;
   if ((typeof roleId !== "string" && typeof roleId !== "number") || !/^[0-9]+$/.test(String(roleId))) {
     return json({ error: "نقش انتخاب‌شده معتبر نیست." }, 400);
   }
+  if (typeof input.mobile !== "string" || typeof input.fullName !== "string" || !input.fullName.trim() || input.fullName.trim().length > 200) {
+    return json({ error: "نام و شماره موبایل کاربر الزامی است." }, 400);
+  }
+  let mobile: string;
+  try { mobile = normalizeMobile(input.mobile); } catch { return json({ error: "شماره موبایل معتبر نیست." }, 400); }
+  const fullName = input.fullName.trim();
   try {
     const tenant = await ownerTenant(auth.user.userId, auth.user.tenantId!);
     if (!tenant) return json({ error: "دسترسی مالک کسب‌وکار لازم است یا کسب‌وکار هنوز فعال نشده است." }, 403);
@@ -71,18 +80,20 @@ export async function POST(request: Request) {
       .input("invitationId", sql.UniqueIdentifier, invitationId)
       .input("tokenHash", sql.VarBinary(32), digest(token))
       .input("tenantId", sql.BigInt, tenant.TenantId)
-      .input("roleName", sql.NVarChar(200), roleName)
+       .input("roleName", sql.NVarChar(200), roleName)
+      .input("mobile", sql.NVarChar(40), mobile)
+      .input("fullName", sql.NVarChar(200), fullName)
       .input("createdByUserId", sql.BigInt, auth.user.userId)
       .input("expiresAt", sql.DateTime2, new Date(Date.now() + 7 * 24 * 60 * 60 * 1000))
       .query(`
         INSERT INTO dbo.WorkspaceInvitations
-          (InvitationId, TokenHash, TenantId, RoleName, CreatedByUserId, ExpiresAt)
-        VALUES (@invitationId, @tokenHash, @tenantId, @roleName, @createdByUserId, @expiresAt);
+          (InvitationId, TokenHash, TenantId, RoleName, Mobile, FullName, CreatedByUserId, ExpiresAt)
+        VALUES (@invitationId, @tokenHash, @tenantId, @roleName, @mobile, @fullName, @createdByUserId, @expiresAt);
       `);
     const origin = new URL(request.url).origin;
     return json({
       message: "دعوت‌نامه ایجاد شد. لینک را فقط برای فرد موردنظر ارسال کنید.",
-      invitation: { invitationId, roleName, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
+      invitation: { invitationId, roleName, mobile, fullName, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
       inviteUrl: `${origin}/join/${token}`
     }, 201);
   } catch { return json({ error: "ایجاد دعوت‌نامه انجام نشد." }, 503); }
