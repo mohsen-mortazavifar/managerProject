@@ -31,7 +31,7 @@ export async function GET(request:Request){
   const r=await pool.request().input("tenantId",sql.BigInt,tenant.TenantId).query(`
    SELECT s.SubscriptionId,s.Status,s.StartsAt,s.EndsAt,s.PriceAtSubscription,s.CreatedAt,
           p.Name AS PlanName,p.MaxBranches,p.MaxUsers,p.MaxSmsPerMonth,
-          pt.PaymentTransactionId,pt.Status AS PaymentStatus,pt.Gateway,pt.GatewayTransactionId,pt.PaidAt,pt.CreatedAt AS PaymentCreatedAt,pt.ReceiptUploadedAt,pt.ReceiptFileName,pt.ReceiptNote,pt.ActualPaidAmount
+          pt.PaymentTransactionId,pt.Status AS PaymentStatus,pt.Gateway,pt.GatewayTransactionId,pt.PaidAt,pt.CreatedAt AS PaymentCreatedAt,pt.ReceiptUploadedAt,pt.ReceiptFileName,pt.ReceiptNote,CASE WHEN pt.ReceiptUploadedAt IS NOT NULL THEN pt.Amount ELSE NULL END AS ActualPaidAmount
    FROM dbo.Subscriptions s
    INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId=s.SubscriptionPlanId
    LEFT JOIN dbo.PaymentTransactions pt ON pt.SubscriptionId=s.SubscriptionId
