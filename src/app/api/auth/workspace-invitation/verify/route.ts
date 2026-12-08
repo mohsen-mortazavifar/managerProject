@@ -25,9 +25,33 @@ export async function POST(request: Request) {
 
   try {
     const pool = await getSqlPool();
+    const invitationTenantResult = await pool.request()
+      .input("tokenHash", sql.VarBinary(32), digest(input.token))
+      .query(`
+        SELECT TOP (1) TenantId
+        FROM dbo.WorkspaceInvitations
+        WHERE TokenHash = @tokenHash AND AcceptedAt IS NULL AND RevokedAt IS NULL
+          AND ExpiresAt > SYSUTCDATETIME();
+      `);
+    const invitationTenantId = invitationTenantResult.recordset[0]?.TenantId;
+    if (!invitationTenantId) return json({ error: "کد یا دعوت‌نامه معتبر نیست یا منقضی شده است." }, 400);
+
     const tx = new sql.Transaction(pool);
     await tx.begin();
     try {
+      // Always acquire the tenant capacity lock before locking invitation rows.
+      const tenantCapacityResult = await new sql.Request(tx)
+        .input("tenantId", sql.BigInt, invitationTenantId)
+        .query(`
+          SELECT t.PlanMaxUsers + t.ExtraUsers AS MaxUsers
+          FROM dbo.Tenants t WITH (UPDLOCK, HOLDLOCK)
+          WHERE t.TenantId = @tenantId AND t.DeletedAt IS NULL AND t.Status = N'Active';
+        `);
+      const maxUsers = Number(tenantCapacityResult.recordset[0]?.MaxUsers ?? 0);
+      if (!tenantCapacityResult.recordset[0]) {
+        await tx.rollback();
+        return json({ error: "کسب‌وکار فعال یا قابل دسترسی نیست." }, 403);
+      }
       const result = await new sql.Request(tx)
         .input("challengeId", sql.UniqueIdentifier, input.challengeId)
         .input("tokenHash", sql.VarBinary(32), digest(input.token))
@@ -55,14 +79,6 @@ export async function POST(request: Request) {
 
       // Re-check the active-member limit while holding the same tenant-row lock
       // used by invitation creation. Pending invitations already reserved capacity.
-      const capacityResult = await new sql.Request(tx)
-        .input("tenantId", sql.BigInt, row.TenantId)
-        .query(`
-          SELECT t.PlanMaxUsers + t.ExtraUsers AS MaxUsers
-          FROM dbo.Tenants t WITH (UPDLOCK, HOLDLOCK)
-          WHERE t.TenantId = @tenantId AND t.DeletedAt IS NULL AND t.Status = N'Active';
-        `);
-      const maxUsers = Number(capacityResult.recordset[0]?.MaxUsers ?? 0);
       const activeUsersResult = await new sql.Request(tx)
         .input("tenantId", sql.BigInt, row.TenantId)
         .query(`
