@@ -129,7 +129,7 @@ export async function POST(request: Request) {
           INSERT INTO dbo.UserRoles (TenantUserId, RoleId, AssignedAt) VALUES (@tenantUserId, @roleId, SYSUTCDATETIME());
         `);
 
-      const tenantPasswordHash = passwordHash;
+      const tenantPasswordHash = String(user.PasswordHash || passwordHash);
       await syncTenantSecurityUser({
         tenantId: row.TenantId,
         masterUserId: user.UserId,
