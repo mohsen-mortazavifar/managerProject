@@ -21,10 +21,13 @@ export async function POST(request: Request) {
   const file = form.get("receipt");
   const noteValue = form.get("note");
   const note = typeof noteValue === "string" ? noteValue.trim() : "";
+  const amountValue = form.get("actualPaidAmount");
+  const actualPaidAmount = typeof amountValue === "string" && /^\\d{1,15}$/.test(amountValue) ? Number(amountValue) : NaN;
   if (typeof paymentId !== "string" || !/^[1-9]\d{0,18}$/.test(paymentId)) return fail("شناسه پرداخت معتبر نیست.", 400);
   if (!(file instanceof File) || file.size === 0) return fail("فایل رسید را انتخاب کنید.", 400);
   if (file.size > MAX_FILE_SIZE) return fail("حجم رسید باید حداکثر ۵ مگابایت باشد.", 413);
   if (!ALLOWED_TYPES.has(file.type)) return fail("فرمت رسید باید JPG، PNG، WEBP یا PDF باشد.", 415);
+  if (!Number.isSafeInteger(actualPaidAmount) || actualPaidAmount <= 0) return fail("مبلغ واریزشده باید عدد صحیح و بیشتر از صفر باشد.", 400);
   if (note.length > 500) return fail("توضیحات حداکثر ۵۰۰ کاراکتر است.", 400);
 
   try {
@@ -56,6 +59,7 @@ export async function POST(request: Request) {
       .input("fileName", sql.NVarChar(255), file.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 255))
       .input("contentType", sql.NVarChar(100), verifiedContentType)
       .input("note", sql.NVarChar(500), note || null)
+      .input("actualPaidAmount", sql.Decimal(18, 2), actualPaidAmount)
       .query(`
          DECLARE @UpdatedPayments TABLE (
       PaymentTransactionId BIGINT
@@ -67,7 +71,8 @@ export async function POST(request: Request) {
       ReceiptFileName = @fileName,
       ReceiptContentType = @contentType,
       ReceiptUploadedAt = SYSUTCDATETIME(),
-      ReceiptNote = @note
+      ReceiptNote = @note,
+      ActualPaidAmount = @actualPaidAmount
     OUTPUT INSERTED.PaymentTransactionId
       INTO @UpdatedPayments (PaymentTransactionId)
     FROM dbo.PaymentTransactions AS pt
