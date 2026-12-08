@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   let body: unknown;
   try { body = await request.json(); } catch { return json({ error: "درخواست نامعتبر است." }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "درخواست نامعتبر است." }, 400);
-  const input = body as { token?: unknown; challengeId?: unknown; mobile?: unknown; code?: unknown };
+  const input = body as { token?: unknown; challengeId?: unknown; mobile?: unknown; code?: unknown; password?: unknown; confirmPassword?: unknown };
   if (typeof input.token !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(input.token) ||
       typeof input.challengeId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.challengeId) ||
       typeof input.mobile !== "string" || typeof input.code !== "string" || !/^\d{6}$/.test(input.code)) {
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
           INSERT INTO dbo.UserRoles (TenantUserId, RoleId, AssignedAt) VALUES (@tenantUserId, @roleId, SYSUTCDATETIME());
         `);
 
-      const tenantPasswordHash = String(user.PasswordHash || "") || await hashPassword(randomUUID());
+      const tenantPasswordHash = passwordHash;
       await syncTenantSecurityUser({
         tenantId: row.TenantId,
         masterUserId: user.UserId,
@@ -144,7 +144,7 @@ export async function POST(request: Request) {
         .query("UPDATE dbo.WorkspaceInvitations SET AcceptedAt = SYSUTCDATETIME() WHERE InvitationId = @invitationId AND AcceptedAt IS NULL AND RevokedAt IS NULL;");
       await tx.commit();
       return json({
-        message: "شماره تأیید شد و عضویت شما در این کسب‌وکار ثبت شد. عضویت‌های دیگر شما بدون تغییر باقی می‌مانند.",
+        message: "شماره تأیید شد، رمز عبور شما ثبت شد و عضویت در این کسب‌وکار فعال شد. عضویت‌های دیگر شما بدون تغییر باقی می‌مانند.",
       });
     } catch (error) {
       try { await tx.rollback(); } catch { /* transaction may already be complete */ }
