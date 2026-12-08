@@ -118,6 +118,24 @@ async function reconcileSubscriptions(pool) {
         AND s.EndsAt > @Now;
       SET @ActivatedReserved = @@ROWCOUNT;
 
+      /* Keep the tenant-level capacity snapshot aligned with the currently effective plan.
+         A scheduled Reserved subscription changes this value only after it becomes Active. */
+      UPDATE t
+      SET PlanMaxUsers = COALESCE(effectivePlan.MaxUsers, 0),
+          UpdatedAt = @Now
+      FROM dbo.Tenants t
+      OUTER APPLY (
+        SELECT TOP (1) p.MaxUsers
+        FROM dbo.Subscriptions s
+        INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId = s.SubscriptionPlanId
+        WHERE s.TenantId = t.TenantId
+          AND s.Status = N'Active'
+          AND s.StartsAt <= @Now
+          AND s.EndsAt > @Now
+        ORDER BY s.StartsAt DESC, s.CreatedAt DESC, s.SubscriptionId DESC
+      ) effectivePlan
+      WHERE t.PlanMaxUsers <> COALESCE(effectivePlan.MaxUsers, 0);
+
       COMMIT TRANSACTION;
       SELECT @ExpiredActive AS ExpiredActive,
              @ExpiredReserved AS ExpiredReserved,
