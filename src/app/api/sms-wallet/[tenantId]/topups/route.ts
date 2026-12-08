@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
 import { isRepairIntegrationRequest } from "@/lib/auth/repair-integration";
-import { getTenantSmsEntitlement } from "@/lib/auth/sms-entitlement";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,14 +52,6 @@ export async function POST(request: Request, context: RouteContext) {
     if (!membership.recordset[0] ||
         (!Boolean(membership.recordset[0].IsOwner) && !isRepairIntegrationRequest(request))) {
       return NextResponse.json({ error: "ثبت درخواست شارژ فقط برای مالک یا کاربر مجاز از طریق سامانه تعمیرات امکان‌پذیر است." }, { status: 403 });
-    }
-
-    const smsEntitlement = await getTenantSmsEntitlement(tenantId);
-    if (!smsEntitlement.enabled) {
-      return NextResponse.json({
-        error: "پلن فعال کسب‌وکار مجوز ارسال پیامک ندارد یا کیف پول پیامک غیرفعال است.",
-        code: smsEntitlement.reason ?? "SMS_ENTITLEMENT_REQUIRED",
-      }, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
 
     const transaction = new sql.Transaction(pool);
