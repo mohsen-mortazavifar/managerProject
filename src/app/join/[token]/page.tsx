@@ -123,6 +123,10 @@ export default function JoinWorkspacePage() {
             {notice && <p className="auth-success" role="status"><CheckCircle2 size={17} />{notice}</p>}
             <label htmlFor="code"><KeyRound size={15} /> کد ۶ رقمی پیامک</label>
             <input id="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="123456" dir="ltr" />
+            <label htmlFor="password"><KeyRound size={15} /> رمز عبور (فقط برای حساب جدید)</label>
+            <input id="password" type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={password} onChange={e => setPassword(e.target.value)} placeholder="حداقل ۱۲ نویسه؛ برای حساب قبلی خالی بگذارید" dir="ltr" />
+            <label htmlFor="confirmPassword">تکرار رمز عبور</label>
+            <input id="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} dir="ltr" />
             {error && <p className="auth-error" role="alert">{error}</p>}
             {transferRequired ? (
               <div className="auth-form" role="alert">
