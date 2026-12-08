@@ -27,12 +27,35 @@ export async function PATCH(request: Request, context: Context) {
     const result = await pool.request()
       .input("tenantId", sql.BigInt, tenantId)
       .input("extraUsers", sql.Int, extraUsers)
+      .input("actorUserId", sql.BigInt, auth.user.userId)
       .query(`
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+        DECLARE @OldExtraUsers INT, @PlanMaxUsers INT;
+        SELECT @OldExtraUsers = ExtraUsers, @PlanMaxUsers = PlanMaxUsers
+        FROM dbo.Tenants WITH (UPDLOCK, HOLDLOCK)
+        WHERE TenantId = @tenantId AND DeletedAt IS NULL;
+        IF @PlanMaxUsers IS NULL THROW 51201, 'TENANT_NOT_FOUND', 1;
+
         UPDATE dbo.Tenants
         SET ExtraUsers = @extraUsers, UpdatedAt = SYSUTCDATETIME()
-        OUTPUT INSERTED.PlanMaxUsers, INSERTED.ExtraUsers,
-               INSERTED.PlanMaxUsers + INSERTED.ExtraUsers AS MaxUsers
-        WHERE TenantId = @tenantId AND DeletedAt IS NULL;
+        WHERE TenantId = @tenantId;
+
+        IF @OldExtraUsers <> @extraUsers AND OBJECT_ID(N'dbo.SystemEventLogs', N'U') IS NOT NULL
+        BEGIN
+          INSERT INTO dbo.SystemEventLogs
+            (EventType, Severity, EntityType, EntityId, Message, Details, ActorUserId, CreatedAt)
+          VALUES
+            (N'Tenant.UserCapacityChanged', N'Info', N'Tenant', CONVERT(NVARCHAR(100), @tenantId),
+             N'ظرفیت اضافه کاربران کسب‌وکار تغییر کرد.',
+             CONCAT(N'OldExtraUsers=', @OldExtraUsers, N'; NewExtraUsers=', @extraUsers,
+                    N'; PlanMaxUsers=', @PlanMaxUsers, N'; MaxUsers=', @PlanMaxUsers + @extraUsers),
+             @actorUserId, SYSUTCDATETIME());
+        END;
+
+        SELECT PlanMaxUsers, ExtraUsers, PlanMaxUsers + ExtraUsers AS MaxUsers
+        FROM dbo.Tenants WHERE TenantId = @tenantId;
+        COMMIT TRANSACTION;
       `);
     const row = result.recordset[0];
     if (!row) return json({ error: "کسب‌وکار پیدا نشد." }, 404);
