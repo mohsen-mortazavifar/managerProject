@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { normalizeMobile, safeCompareOtpHash } from "@/lib/auth/otp";
@@ -59,18 +59,24 @@ export async function POST(request: Request) {
       if (user && (user.DeletedAt || !Boolean(user.IsActive))) {
         await tx.rollback(); return json({ error: "حساب این شماره غیرفعال است؛ با مدیر سیستم تماس بگیرید." }, 403);
       }
+      if (!user?.PasswordHash && (typeof input.password !== "string" || input.password.length < 12 || input.password.length > 1024 || input.password !== input.confirmPassword)) {
+        await tx.rollback(); return json({ error: "برای حساب جدید، رمز عبور حداقل ۱۲ نویسه و تکرار صحیح آن الزامی است." }, 400);
+      }
+      const passwordHash = user?.PasswordHash ? String(user.PasswordHash) : await hashPassword(String(input.password));
       if (!user) {
         userResult = await new sql.Request(tx).input("mobile", sql.NVarChar(40), mobile)
           .input("fullName", sql.NVarChar(200), String(row.FullName).trim())
+          .input("passwordHash", sql.NVarChar(1000), passwordHash)
           .query(`
             INSERT INTO dbo.Users (Email, Mobile, PasswordHash, FullName, IsActive, IsSystemAdmin, MobileVerifiedAt, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.UserId
-            VALUES (NULL, @mobile, NULL, @fullName, 1, 0, SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME());
+            VALUES (NULL, @mobile, @passwordHash, @fullName, 1, 0, SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME());
           `);
         user = userResult.recordset[0];
       } else {
         await new sql.Request(tx).input("userId", sql.BigInt, user.UserId)
-          .query("UPDATE dbo.Users SET MobileVerifiedAt = COALESCE(MobileVerifiedAt, SYSUTCDATETIME()), UpdatedAt = SYSUTCDATETIME() WHERE UserId = @userId;");
+          .input("passwordHash", sql.NVarChar(1000), passwordHash)
+          .query("UPDATE dbo.Users SET MobileVerifiedAt = COALESCE(MobileVerifiedAt, SYSUTCDATETIME()), PasswordHash = COALESCE(PasswordHash, @passwordHash), UpdatedAt = SYSUTCDATETIME() WHERE UserId = @userId;");
       }
 
       const consumed = await new sql.Request(tx)
@@ -129,7 +135,7 @@ export async function POST(request: Request) {
           INSERT INTO dbo.UserRoles (TenantUserId, RoleId, AssignedAt) VALUES (@tenantUserId, @roleId, SYSUTCDATETIME());
         `);
 
-      const tenantPasswordHash = String(user.PasswordHash || passwordHash);
+      const tenantPasswordHash = passwordHash;
       await syncTenantSecurityUser({
         tenantId: row.TenantId,
         masterUserId: user.UserId,
