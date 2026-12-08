@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { ArrowRight, Building2, CheckCircle2, KeyRound, LoaderCircle, Phone, ShieldCheck, UserRound } from "lucide-react";
 
-type InvitationInfo = { businessName: string; roleName: string; expiresAt: string };
+type InvitationInfo = { businessName: string; roleName: string; mobile: string; fullName: string; expiresAt: string };
 type ApiResult = {
   error?: string;
   message?: string;
@@ -37,7 +37,12 @@ export default function JoinWorkspacePage() {
       .then(async response => {
         const result = await response.json() as ApiResult;
         if (!response.ok) throw new Error(result.error || "دعوت‌نامه معتبر نیست.");
-        if (!cancelled) setInvitation(result.invitation || null);
+        if (!cancelled) {
+          const value = result.invitation || null;
+          setInvitation(value);
+          if (value?.mobile) setMobile(value.mobile);
+          if (value?.fullName) setFullName(value.fullName);
+        }
       })
       .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "بررسی دعوت‌نامه انجام نشد."); });
     return () => { cancelled = true; };
@@ -110,9 +115,9 @@ export default function JoinWorkspacePage() {
             <p className="auth-description">نام و شماره موبایل خود را وارد کنید. پس از تأیید پیامک، عضویت شما در همین کسب‌وکار ثبت می‌شود؛ کسب‌وکار جدیدی ساخته نخواهد شد.</p>
             <form className="auth-form" onSubmit={requestCode}>
               <label htmlFor="fullName"><UserRound size={15} /> نام کامل</label>
-              <input id="fullName" autoComplete="name" required maxLength={200} value={fullName} onChange={e => setFullName(e.target.value)} placeholder="نام و نام خانوادگی" />
+              <input id="fullName" autoComplete="name" required maxLength={200} value={fullName} onChange={e => setFullName(e.target.value)} readOnly={Boolean(invitation.fullName)} placeholder="نام و نام خانوادگی" />
               <label htmlFor="mobile"><Phone size={15} /> شماره موبایل</label>
-              <input id="mobile" type="tel" autoComplete="tel" inputMode="tel" required maxLength={20} value={mobile} onChange={e => setMobile(e.target.value)} placeholder="09121234567" dir="ltr" />
+              <input id="mobile" type="tel" autoComplete="tel" inputMode="tel" required maxLength={20} value={mobile} onChange={e => setMobile(e.target.value)} readOnly={Boolean(invitation.mobile)} placeholder="09121234567" dir="ltr" />
               {notice && <p className="auth-success" role="status">{notice}</p>}
               <button className="auth-submit" disabled={busy} type="submit">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <Phone size={17} />}{busy ? "در حال ارسال..." : "ارسال کد تأیید"}</button>
             </form>
