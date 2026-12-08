@@ -81,13 +81,21 @@ export async function GET(request: Request) {
   try {
     const pool = await getSqlPool();
     const result = await pool.request().input("tokenHash", sql.VarBinary(32), digest(token)).query(`
-      SELECT TOP (1) t.Name AS BusinessName, i.RoleName, i.ExpiresAt, i.Mobile, i.FullName
+      SELECT TOP (1) t.Name AS BusinessName, i.RoleName, i.ExpiresAt, i.Mobile, i.FullName,
+             otp.ChallengeId
       FROM dbo.WorkspaceInvitations i JOIN dbo.Tenants t ON t.TenantId = i.TenantId
+      OUTER APPLY (
+        SELECT TOP (1) c.ChallengeId
+        FROM dbo.WorkspaceInviteOtpChallenges c
+        WHERE c.InvitationId = i.InvitationId AND c.ConsumedAt IS NULL
+          AND c.ExpiresAt > SYSUTCDATETIME() AND c.Attempts < c.MaxAttempts
+        ORDER BY c.CreatedAt DESC
+      ) otp
       WHERE i.TokenHash = @tokenHash AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
         AND i.ExpiresAt > SYSUTCDATETIME() AND t.DeletedAt IS NULL AND t.Status = N'Active';
     `);
     const row = result.recordset[0];
     if (!row) return json({ error: "این دعوت‌نامه معتبر نیست یا منقضی شده است." }, 404);
-    return json({ invitation: { businessName: String(row.BusinessName), roleName: String(row.RoleName), mobile: row.Mobile == null ? "" : String(row.Mobile), fullName: row.FullName == null ? "" : String(row.FullName), expiresAt: row.ExpiresAt } });
+    return json({ invitation: { businessName: String(row.BusinessName), roleName: String(row.RoleName), mobile: row.Mobile == null ? "" : String(row.Mobile), fullName: row.FullName == null ? "" : String(row.FullName), challengeId: row.ChallengeId == null ? "" : String(row.ChallengeId), expiresAt: row.ExpiresAt } });
   } catch { return json({ error: "بررسی دعوت‌نامه انجام نشد." }, 503); }
 }
