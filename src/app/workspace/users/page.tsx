@@ -10,7 +10,8 @@ type Member = {
 };
 type Role = { roleId: string; name: string; description: string };
 type Invitation = { invitationId: string; roleName: string; mobile: string; fullName: string; expiresAt: string; acceptedAt: string | null; revokedAt: string | null; createdAt: string; isExpired: boolean };
-type ResponseData = { error?: string; message?: string; members?: Member[]; roles?: Role[]; invitations?: Invitation[]; inviteUrl?: string };
+type Capacity = { planMaxUsers:number; extraUsers:number; maxUsers:number; activeUsers:number; pendingInvitations:number; usedUsers:number; availableUsers:number; isOverLimit:boolean };
+type ResponseData = { error?: string; message?: string; members?: Member[]; roles?: Role[]; invitations?: Invitation[]; inviteUrl?: string; capacity?: Capacity };
 
 const roleLabels: Record<string, string> = {
   TenantOwner: "مالک کسب‌وکار",
@@ -24,6 +25,7 @@ const roleLabels: Record<string, string> = {
 export default function WorkspaceUsersPage() {
   const router = useRouter();
   const [members, setMembers] = useState<Member[]>([]);
+  const [capacity, setCapacity] = useState<Capacity | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);
   const [roleId, setRoleId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -50,6 +52,7 @@ export default function WorkspaceUsersPage() {
       }
       if (!response.ok) throw new Error(result.error || "دریافت فهرست اعضا انجام نشد.");
       setMembers(result.members || []);
+      setCapacity(result.capacity || null);
       setRoles(result.roles || []);
       setRoleId((current) => current || result.roles?.[0]?.roleId || "");
       const inviteResponse = await fetch("/api/workspace/invitations", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
@@ -155,6 +158,18 @@ export default function WorkspaceUsersPage() {
         {error && <div className="workspace-error" role="alert">{error}</div>}
         {notice && <div className="users-notice" role="status">{notice}</div>}
 
+        {capacity && <section className="users-panel">
+          <div className="users-list-heading"><div className="users-panel-heading"><span><Users size={19} /></span><div><h2>ظرفیت کاربران</h2><p>ظرفیت مجاز بر اساس پلن و ظرفیت اضافه اختصاص‌یافته</p></div></div></div>
+          <div className="users-capacity-grid">
+            <div><small>ظرفیت پلن</small><strong>{capacity.planMaxUsers}</strong></div>
+            <div><small>ظرفیت اضافه</small><strong>{capacity.extraUsers}</strong></div>
+            <div><small>ظرفیت نهایی</small><strong>{capacity.maxUsers}</strong></div>
+            <div><small>کاربران فعال</small><strong>{capacity.activeUsers}</strong></div>
+            <div><small>دعوت در انتظار</small><strong>{capacity.pendingInvitations}</strong></div>
+            <div><small>ظرفیت باقی‌مانده</small><strong>{capacity.availableUsers}</strong></div>
+          </div>
+          {capacity.isOverLimit && <p className="workspace-error">تعداد کاربران و دعوت‌های در انتظار از ظرفیت فعلی بیشتر است؛ دعوت جدید تا کاهش مصرف یا افزایش ظرفیت مسدود است.</p>}
+        </section>}
         <section className="users-panel">
           <div className="users-panel-heading"><span><Plus size={19} /></span><div><h2>دعوت عضو جدید</h2><p>یک لینک اختصاصی بسازید و برای فرد ارسال کنید. عضویت فقط پس از تأیید پیامک فعال می‌شود.</p></div></div>
           <div className="users-add-form">
@@ -165,7 +180,7 @@ export default function WorkspaceUsersPage() {
                 {roles.map((role) => <option key={role.roleId} value={role.roleId}>{roleLabels[role.name] || role.name}</option>)}
               </select>
             </label>
-            <button className="users-primary" type="button" onClick={() => void createInvitation()} disabled={inviteBusy || !inviteFullName.trim() || !inviteMobile.trim()}><Plus size={16} />{inviteBusy ? "در حال ساخت..." : "ایجاد لینک دعوت"}</button>
+            <button className="users-primary" type="button" onClick={() => void createInvitation()} disabled={inviteBusy || !inviteFullName.trim() || !inviteMobile.trim() || capacity?.availableUsers === 0}><Plus size={16} />{inviteBusy ? "در حال ساخت..." : "ایجاد لینک دعوت"}</button>
           </div>
           {inviteUrl && <div className="users-invite-link"><label>لینک دعوت (اعتبار ۷ روز)</label><input readOnly value={inviteUrl} dir="ltr" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="users-primary" onClick={() => { void navigator.clipboard.writeText(inviteUrl).then(() => setNotice("لینک دعوت کپی شد.")); }}>کپی لینک</button></div>}
         </section>
