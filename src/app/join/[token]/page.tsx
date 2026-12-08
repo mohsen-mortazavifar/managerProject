@@ -21,7 +21,7 @@ export default function JoinWorkspacePage() {
   const [fullName, setFullName] = useState("");
   const [mobile, setMobile] = useState("");
   const [challengeId, setChallengeId] = useState("");
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState("");\n  const [password, setPassword] = useState("");\n  const [confirmPassword, setConfirmPassword] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,7 +61,7 @@ export default function JoinWorkspacePage() {
     try {
       const response = await fetch("/api/auth/workspace-invitation/verify", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, challengeId, mobile, code, ...(confirmTransfer ? { confirmTransfer: true } : {}) })
+        body: JSON.stringify({ token, challengeId, mobile, code, password: password || undefined, confirmPassword: confirmPassword || undefined, ...(confirmTransfer ? { confirmTransfer: true } : {}) })
       });
       const result = await response.json() as ApiResult;
       if (!response.ok) {
