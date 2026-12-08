@@ -47,6 +47,26 @@ export async function GET(request: Request) {
     }
 
     const pool = await getSqlPool();
+    const capacityResult = await pool.request().input("tenantId", sql.BigInt, tenant.TenantId).query(`
+      SELECT
+        t.PlanMaxUsers,
+        t.ExtraUsers,
+        t.PlanMaxUsers + t.ExtraUsers AS MaxUsers,
+        (SELECT COUNT_BIG(*) FROM dbo.TenantUsers tu
+         INNER JOIN dbo.Users u ON u.UserId = tu.UserId
+         WHERE tu.TenantId = t.TenantId AND tu.IsActive = 1 AND u.DeletedAt IS NULL) AS ActiveUsers,
+        (SELECT COUNT_BIG(*) FROM dbo.WorkspaceInvitations i
+         WHERE i.TenantId = t.TenantId AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
+           AND i.ExpiresAt > SYSUTCDATETIME()) AS PendingInvitations
+      FROM dbo.Tenants t
+      WHERE t.TenantId = @tenantId AND t.DeletedAt IS NULL;
+    `);
+    const capacityRow = capacityResult.recordset[0];
+    if (!capacityRow) return json({ error: "اطلاعات ظرفیت کسب‌وکار پیدا نشد." }, 404);
+    const maxUsers = Number(capacityRow.MaxUsers ?? 0);
+    const activeUsers = Number(capacityRow.ActiveUsers ?? 0);
+    const pendingInvitations = Number(capacityRow.PendingInvitations ?? 0);
+    const usedUsers = activeUsers + pendingInvitations;
     const [membersResult, tenantRoles] = await Promise.all([
       pool.request()
         .input("tenantId", sql.BigInt, tenant.TenantId)
@@ -97,6 +117,16 @@ export async function GET(request: Request) {
         roles: row.RoleNames ? String(row.RoleNames).split(",") : [],
       })),
       roles: tenantRoles,
+      capacity: {
+        planMaxUsers: Number(capacityRow.PlanMaxUsers ?? 0),
+        extraUsers: Number(capacityRow.ExtraUsers ?? 0),
+        maxUsers,
+        activeUsers,
+        pendingInvitations,
+        usedUsers,
+        availableUsers: Math.max(0, maxUsers - usedUsers),
+        isOverLimit: usedUsers > maxUsers,
+      },
     });
   } catch {
     return json({ error: "دریافت فهرست کاربران ممکن نشد." }, 503);
