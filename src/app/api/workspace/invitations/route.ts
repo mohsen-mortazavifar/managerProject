@@ -71,6 +71,26 @@ export async function POST(request: Request) {
     if (!selectedRole) return json({ error: "نقش انتخاب‌شده در دیتابیس کسب‌وکار وجود ندارد." }, 400);
     const roleName = selectedRole.name;
     const pool = await getSqlPool();
+    const duplicate = await pool.request()
+      .input("tenantId", sql.BigInt, tenant.TenantId)
+      .input("mobile", sql.NVarChar(40), mobile)
+      .query(`
+        SELECT
+          CASE WHEN EXISTS (
+            SELECT 1 FROM dbo.TenantUsers tu
+            INNER JOIN dbo.Users u ON u.UserId = tu.UserId
+            WHERE tu.TenantId = @tenantId AND tu.IsActive = 1
+              AND u.Mobile = @mobile AND u.DeletedAt IS NULL
+          ) THEN 1 ELSE 0 END AS AlreadyMember,
+          CASE WHEN EXISTS (
+            SELECT 1 FROM dbo.WorkspaceInvitations i
+            WHERE i.TenantId = @tenantId AND i.Mobile = @mobile
+              AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
+              AND i.ExpiresAt > SYSUTCDATETIME()
+          ) THEN 1 ELSE 0 END AS PendingInvitation;
+      `);
+    if (Boolean(duplicate.recordset[0]?.AlreadyMember)) return json({ error: "این شماره موبایل از قبل عضو فعال همین کسب‌وکار است." }, 409);
+    if (Boolean(duplicate.recordset[0]?.PendingInvitation)) return json({ error: "برای این شماره موبایل دعوت‌نامه فعالی وجود دارد." }, 409);
     const active = await pool.request().input("tenantId", sql.BigInt, tenant.TenantId).query(`
       SELECT COUNT_BIG(*) AS Total FROM dbo.WorkspaceInvitations
       WHERE TenantId = @tenantId AND AcceptedAt IS NULL AND RevokedAt IS NULL AND ExpiresAt > SYSUTCDATETIME();
