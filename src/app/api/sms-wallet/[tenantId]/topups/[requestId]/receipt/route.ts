@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
 import { isRepairIntegrationRequest } from "@/lib/auth/repair-integration";
-import { getTenantSmsEntitlement } from "@/lib/auth/sms-entitlement";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,9 +55,6 @@ export async function POST(request: Request, context: Context) {
         (!Boolean(membership.recordset[0].IsOwner) && !isRepairIntegrationRequest(request))) {
       return fail("ارسال رسید فقط برای مالک یا کاربر مجاز از طریق سامانه تعمیرات امکان‌پذیر است.", 403);
     }
-    const smsEntitlement = await getTenantSmsEntitlement(tenantId);
-    if (!smsEntitlement.enabled) return fail("پلن فعال کسب‌وکار مجوز ارسال پیامک ندارد یا کیف پول پیامک غیرفعال است.", 403);
-
     const updated = await pool.request()
       .input("requestId", sql.BigInt, requestId)
       .input("tenantId", sql.BigInt, tenantId)
