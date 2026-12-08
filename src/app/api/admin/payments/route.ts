@@ -25,7 +25,7 @@ export async function GET(request: Request) {
           pt.PaymentTransactionId, pt.TenantId, t.Name AS TenantName,
           s.SubscriptionId, s.Status AS SubscriptionStatus, s.StartsAt, s.EndsAt,
           p.Name AS PlanName, pt.Amount, pt.Status, pt.Gateway, pt.GatewayTransactionId,
-          pt.PaidAt, pt.CreatedAt, pt.ReceiptUploadedAt, pt.ReceiptFileName, pt.ReceiptNote,
+          pt.PaidAt, pt.CreatedAt, pt.ReceiptUploadedAt, pt.ReceiptFileName, pt.ReceiptNote, pt.ActualPaidAmount,
           CASE WHEN pt.ReceiptData IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END AS HasReceipt
         FROM dbo.PaymentTransactions pt
         INNER JOIN dbo.Tenants t ON t.TenantId = pt.TenantId
@@ -55,6 +55,7 @@ export async function GET(request: Request) {
         receiptUploadedAt: row.ReceiptUploadedAt,
         receiptFileName: row.ReceiptFileName == null ? "" : String(row.ReceiptFileName),
         receiptNote: row.ReceiptNote == null ? "" : String(row.ReceiptNote),
+        actualPaidAmount: row.ActualPaidAmount == null ? null : Number(row.ActualPaidAmount),
       })),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch {
