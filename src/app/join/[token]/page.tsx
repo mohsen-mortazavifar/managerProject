@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { ArrowRight, Building2, CheckCircle2, KeyRound, LoaderCircle, Phone, ShieldCheck, UserRound } from "lucide-react";
 
-type InvitationInfo = { businessName: string; roleName: string; mobile: string; fullName: string; expiresAt: string };
+type InvitationInfo = { businessName: string; roleName: string; mobile: string; fullName: string; challengeId?: string; expiresAt: string };
 type ApiResult = {
   error?: string;
   message?: string;
@@ -42,6 +42,7 @@ export default function JoinWorkspacePage() {
           setInvitation(value);
           if (value?.mobile) setMobile(value.mobile);
           if (value?.fullName) setFullName(value.fullName);
+          if (value?.challengeId) setChallengeId(value.challengeId);
         }
       })
       .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "بررسی دعوت‌نامه انجام نشد."); });
