@@ -5,6 +5,7 @@ import { requireAuth } from "@/lib/auth/guard";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_BIGINT = 9223372036854775807n;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 function fail(message: string, status: number) {
   return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
@@ -22,12 +23,13 @@ export async function POST(request: Request) {
   const noteValue = form.get("note");
   const note = typeof noteValue === "string" ? noteValue.trim() : "";
   const amountValue = form.get("actualPaidAmount");
-  const actualPaidAmount = typeof amountValue === "string" && /^\d{1,15}$/.test(amountValue) ? Number(amountValue) : NaN;
+  const validAmount = typeof amountValue === "string" && /^[1-9]\d{0,18}$/.test(amountValue)
+    && BigInt(amountValue) <= MAX_BIGINT;
   if (typeof paymentId !== "string" || !/^[1-9]\d{0,18}$/.test(paymentId)) return fail("شناسه پرداخت معتبر نیست.", 400);
   if (!(file instanceof File) || file.size === 0) return fail("فایل رسید را انتخاب کنید.", 400);
   if (file.size > MAX_FILE_SIZE) return fail("حجم رسید باید حداکثر ۵ مگابایت باشد.", 413);
   if (!ALLOWED_TYPES.has(file.type)) return fail("فرمت رسید باید JPG، PNG، WEBP یا PDF باشد.", 415);
-  if (!Number.isSafeInteger(actualPaidAmount) || actualPaidAmount <= 0) return fail("مبلغ واریزشده باید عدد صحیح و بیشتر از صفر باشد.", 400);
+  if (!validAmount) return fail("مبلغ واریزشده باید عدد صحیح مثبت و در محدوده مجاز باشد.", 400);
   if (note.length > 500) return fail("توضیحات حداکثر ۵۰۰ کاراکتر است.", 400);
 
   try {
@@ -44,7 +46,6 @@ export async function POST(request: Request) {
     if (tenant.Status === "Suspended") return fail("کسب‌وکار تعلیق شده است.", 403);
 
     const bytes = Buffer.from(await file.arrayBuffer());
-    // Check file signatures so a renamed file cannot bypass the type check.
     const isPdf = bytes.subarray(0, 5).toString("ascii") === "%PDF-";
     const isPng = bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
@@ -59,35 +60,31 @@ export async function POST(request: Request) {
       .input("fileName", sql.NVarChar(255), file.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 255))
       .input("contentType", sql.NVarChar(100), verifiedContentType)
       .input("note", sql.NVarChar(500), note || null)
-      .input("actualPaidAmount", sql.Decimal(18, 2), actualPaidAmount)
+      .input("actualPaidAmount", sql.BigInt, amountValue)
       .query(`
-         DECLARE @UpdatedPayments TABLE (
-      PaymentTransactionId BIGINT
-    );
+        DECLARE @UpdatedPayments TABLE (PaymentTransactionId BIGINT);
 
-    UPDATE pt
-    SET
-      ReceiptData = @data,
-      ReceiptFileName = @fileName,
-      ReceiptContentType = @contentType,
-      ReceiptUploadedAt = SYSUTCDATETIME(),
-      ReceiptNote = @note,
-      ActualPaidAmount = @actualPaidAmount
-    OUTPUT INSERTED.PaymentTransactionId
-      INTO @UpdatedPayments (PaymentTransactionId)
-    FROM dbo.PaymentTransactions AS pt
-    WHERE
-      pt.PaymentTransactionId = @paymentId
-      AND pt.TenantId = @tenantId
-      AND pt.Status = N'Pending'
-      AND pt.Gateway = N'Manual';
+        UPDATE pt
+        SET
+          Amount = @actualPaidAmount,
+          ReceiptData = @data,
+          ReceiptFileName = @fileName,
+          ReceiptContentType = @contentType,
+          ReceiptUploadedAt = SYSUTCDATETIME(),
+          ReceiptNote = @note
+        OUTPUT INSERTED.PaymentTransactionId
+          INTO @UpdatedPayments (PaymentTransactionId)
+        FROM dbo.PaymentTransactions AS pt
+        WHERE pt.PaymentTransactionId = @paymentId
+          AND pt.TenantId = @tenantId
+          AND pt.Status = N'Pending'
+          AND pt.Gateway = N'Manual';
 
-    SELECT PaymentTransactionId
-    FROM @UpdatedPayments;
+        SELECT PaymentTransactionId FROM @UpdatedPayments;
       `);
     if (result.recordset.length === 0) return fail("پرداخت پیدا نشد، قبلاً بررسی شده یا امکان ارسال رسید برای آن وجود ندارد.", 409);
     return NextResponse.json({ message: "رسید با موفقیت ارسال شد.", paymentTransactionId: String(result.recordset[0].PaymentTransactionId) }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return fail("ثبت رسید انجام نشد. مطمئن شوید Migration رسید پرداخت اجرا شده است.", 503);
+    return fail("ثبت رسید انجام نشد. ساختار جدول پرداخت و Migration رسید را بررسی کنید.", 503);
   }
 }
