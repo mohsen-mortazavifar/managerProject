@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CircleUserRound, LogOut, Plus, RefreshCw, ShieldCheck, UserRoundX, Users } from "lucide-react";
 
@@ -9,7 +9,7 @@ type Member = {
   isOwner: boolean; isActive: boolean; hasPassword: boolean; joinedAt: string | null; roles: string[];
 };
 type Role = { roleId: string; name: string; description: string };
-type Invitation = { invitationId: string; roleName: string; expiresAt: string; acceptedAt: string | null; revokedAt: string | null; createdAt: string; isExpired: boolean };
+type Invitation = { invitationId: string; roleName: string; mobile: string; fullName: string; expiresAt: string; acceptedAt: string | null; revokedAt: string | null; createdAt: string; isExpired: boolean };
 type ResponseData = { error?: string; message?: string; members?: Member[]; roles?: Role[]; invitations?: Invitation[]; inviteUrl?: string };
 
 const roleLabels: Record<string, string> = {
@@ -31,10 +31,8 @@ export default function WorkspaceUsersPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [invitations, setInvitations] = useState<Invitation[]>([]); const [inviteUrl, setInviteUrl] = useState("");  const [inviteBusy, setInviteBusy] = useState(false);
-  const [passwordTarget, setPasswordTarget] = useState<Member | null>(null);
-  const [initialPassword, setInitialPassword] = useState("");
-  const [confirmInitialPassword, setConfirmInitialPassword] = useState("");
-  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [inviteFullName, setInviteFullName] = useState("");
+  const [inviteMobile, setInviteMobile] = useState("");
 
   const load = useCallback(async () => {
     const token = sessionStorage.getItem("repairMasterAccessToken");
@@ -76,11 +74,12 @@ export default function WorkspaceUsersPage() {
       const response = await fetch("/api/workspace/invitations", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ roleId }),
+        body: JSON.stringify({ roleId, fullName: inviteFullName.trim(), mobile: inviteMobile.trim() }),
       });
       const result = await response.json() as ResponseData;
       if (!response.ok || !result.inviteUrl) throw new Error(result.error || "ایجاد دعوت‌نامه انجام نشد.");
       setInviteUrl(result.inviteUrl);
+      setInviteFullName(""); setInviteMobile("");
       setNotice(result.message || "دعوت‌نامه ایجاد شد.");
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : "ایجاد دعوت‌نامه انجام نشد."); }
@@ -126,26 +125,6 @@ export default function WorkspaceUsersPage() {
     await updateMember(member, { isActive: !member.isActive });
   }
 
-  async function setMemberPassword(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!passwordTarget) return;
-    const token = sessionStorage.getItem("repairMasterAccessToken");
-    if (!token) { router.replace("/owner-login"); return; }
-    setPasswordBusy(true); setError(""); setNotice("");
-    try {
-      const response = await fetch("/api/workspace/users/password", {
-        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantUserId: passwordTarget.tenantUserId, password: initialPassword, confirmPassword: confirmInitialPassword }),
-      });
-      const result = await response.json() as ResponseData;
-      if (!response.ok) throw new Error(result.error || "تعیین رمز عبور انجام نشد.");
-      setNotice(result.message || "رمز اولیه ثبت شد.");
-      setPasswordTarget(null); setInitialPassword(""); setConfirmInitialPassword("");
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : "تعیین رمز عبور انجام نشد."); }
-    finally { setPasswordBusy(false); }
-  }
-
 
   async function logout() {
     const token = sessionStorage.getItem("repairMasterAccessToken");
@@ -179,12 +158,14 @@ export default function WorkspaceUsersPage() {
         <section className="users-panel">
           <div className="users-panel-heading"><span><Plus size={19} /></span><div><h2>دعوت عضو جدید</h2><p>یک لینک اختصاصی بسازید و برای فرد ارسال کنید. عضویت فقط پس از تأیید پیامک فعال می‌شود.</p></div></div>
           <div className="users-add-form">
+            <label>نام و نام خانوادگی<input value={inviteFullName} onChange={(e) => setInviteFullName(e.target.value)} maxLength={200} required /></label>
+            <label>شماره موبایل<input value={inviteMobile} onChange={(e) => setInviteMobile(e.target.value)} inputMode="tel" dir="ltr" maxLength={20} required /></label>
             <label>نقش کاربر
               <select value={roleId} onChange={(e) => setRoleId(e.target.value)}>
                 {roles.map((role) => <option key={role.roleId} value={role.roleId}>{roleLabels[role.name] || role.name}</option>)}
               </select>
             </label>
-            <button className="users-primary" type="button" onClick={() => void createInvitation()} disabled={inviteBusy}><Plus size={16} />{inviteBusy ? "در حال ساخت..." : "ایجاد لینک دعوت"}</button>
+            <button className="users-primary" type="button" onClick={() => void createInvitation()} disabled={inviteBusy || !inviteFullName.trim() || !inviteMobile.trim()}><Plus size={16} />{inviteBusy ? "در حال ساخت..." : "ایجاد لینک دعوت"}</button>
           </div>
           {inviteUrl && <div className="users-invite-link"><label>لینک دعوت (اعتبار ۷ روز)</label><input readOnly value={inviteUrl} dir="ltr" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="users-primary" onClick={() => { void navigator.clipboard.writeText(inviteUrl).then(() => setNotice("لینک دعوت کپی شد.")); }}>کپی لینک</button></div>}
         </section>
@@ -209,11 +190,11 @@ export default function WorkspaceUsersPage() {
                 <td dir="ltr" className="users-mobile">{member.mobile || "—"}</td>
                 <td>{member.isOwner ? <span className="users-owner-label">مالک کسب‌وکار</span> : <select className="users-role-select" aria-label={`نقش ${member.fullName}`} value={member.tenantRoleId || ""} disabled={changingId === member.tenantUserId || !member.isActive} onChange={(e) => { if (e.target.value) void updateMember(member, { roleId: e.target.value }); }}><option value="" disabled>انتخاب نقش</option>{roles.map((role) => <option key={role.roleId} value={role.roleId}>{roleLabels[role.name] || role.name}</option>)}</select>}</td>
                 <td><span className={`users-status ${member.isActive ? "users-status-active" : "users-status-off"}`}>{member.isActive ? "فعال" : "غیرفعال"}</span></td>
-                <td>{member.isOwner ? <div className="users-member-actions"><span className="users-owner-label">مالک کسب‌وکار</span>{member.hasPassword ? <span className="users-owner-label">رمز ثبت شده</span> : <button type="button" className="users-primary" onClick={() => { setPasswordTarget(member); setInitialPassword(""); setConfirmInitialPassword(""); }}>تعیین رمز عبور</button>}{passwordTarget?.tenantUserId === member.tenantUserId && <form className="users-invite-link" onSubmit={(e) => void setMemberPassword(e)}><label>رمز عبور (حداقل ۱۲ نویسه)</label><input type="password" autoComplete="new-password" required minLength={12} maxLength={1024} value={initialPassword} onChange={(e) => setInitialPassword(e.target.value)} /><label>تکرار رمز</label><input type="password" autoComplete="new-password" required minLength={12} maxLength={1024} value={confirmInitialPassword} aria-invalid={confirmInitialPassword.length > 0 && initialPassword !== confirmInitialPassword} onChange={(e) => setConfirmInitialPassword(e.target.value)} />{confirmInitialPassword.length > 0 && initialPassword !== confirmInitialPassword && <small className="users-password-mismatch" role="alert">رمز عبور و تکرار آن یکسان نیستند.</small>}<button className="users-primary" type="submit" disabled={passwordBusy || initialPassword.length < 12 || initialPassword !== confirmInitialPassword}>{passwordBusy ? "در حال ذخیره..." : "ذخیره رمز"}</button><button className="users-toggle" type="button" onClick={() => setPasswordTarget(null)}>انصراف</button></form>}</div> : <div className="users-member-actions"><span className="users-owner-label">نقش از فهرست بالا قابل تغییر است</span><button className={`users-toggle ${member.isActive ? "users-toggle-off" : "users-toggle-on"}`} disabled={changingId === member.tenantUserId} onClick={() => void toggleMember(member)}><UserRoundX size={14} />{changingId === member.tenantUserId ? "در حال ثبت..." : member.isActive ? "غیرفعال‌کردن" : "فعال‌کردن"}</button>{member.hasPassword ? <span className="users-owner-label">رمز ثبت شده</span> : <button type="button" className="users-primary" onClick={() => { setPasswordTarget(member); setInitialPassword(""); setConfirmInitialPassword(""); }} disabled={!member.isActive || passwordBusy}>تعیین رمز اولیه</button>}{passwordTarget?.tenantUserId === member.tenantUserId && <form className="users-invite-link" onSubmit={(e) => void setMemberPassword(e)}><label>رمز اولیه (حداقل ۱۲ نویسه)</label><input type="password" autoComplete="new-password" required minLength={12} maxLength={1024} value={initialPassword} onChange={(e) => setInitialPassword(e.target.value)} /><label>تکرار رمز</label><input type="password" autoComplete="new-password" required minLength={12} maxLength={1024} value={confirmInitialPassword} aria-invalid={confirmInitialPassword.length > 0 && initialPassword !== confirmInitialPassword} onChange={(e) => setConfirmInitialPassword(e.target.value)} />{confirmInitialPassword.length > 0 && initialPassword !== confirmInitialPassword && <small className="users-password-mismatch" role="alert">رمز عبور و تکرار آن یکسان نیستند.</small>}<button className="users-primary" type="submit" disabled={passwordBusy || initialPassword.length < 12 || initialPassword !== confirmInitialPassword}>{passwordBusy ? "در حال ذخیره..." : "ذخیره رمز"}</button><button className="users-toggle" type="button" onClick={() => setPasswordTarget(null)}>انصراف</button></form>}</div>}</td>
+                <td>{member.isOwner ? <div className="users-member-actions"><span className="users-owner-label">مالک کسب‌وکار</span><span className="users-owner-label">رمز عبور فقط توسط صاحب حساب و از طریق OTP قابل تغییر است.</span></div> : <div className="users-member-actions"><span className="users-owner-label">نقش از فهرست بالا قابل تغییر است</span><button className={`users-toggle ${member.isActive ? "users-toggle-off" : "users-toggle-on"}`} disabled={changingId === member.tenantUserId} onClick={() => void toggleMember(member)}><UserRoundX size={14} />{changingId === member.tenantUserId ? "در حال ثبت..." : member.isActive ? "غیرفعال‌کردن" : "فعال‌کردن"}</button></div>}</td>
               </tr>)}</tbody>
             </table></div>
           )}
-          <p className="users-footnote">برای افزودن کاربر جدید، ابتدا باید حساب کاربری او با شماره موبایل تأییدشده وجود داشته باشد. غیرفعال‌کردن عضویت، حساب اصلی او را حذف نمی‌کند.</p>
+          <p className="users-footnote">کاربر جدید پس از دریافت لینک دعوت، شماره موبایل خود را با کد پیامکی تأیید و رمز عبور شخصی خود را تعیین می‌کند. مالک نمی‌تواند برای دیگران رمز تعیین کند. غیرفعال‌کردن عضویت، حساب اصلی او را حذف نمی‌کند.</p>
         </section>
       </section>
     </main>
