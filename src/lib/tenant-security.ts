@@ -210,3 +210,75 @@ export async function getTenantSecurityUserRoleId(
     await pool.close();
   }
 }
+
+
+/** Updates the tenant-local Repair login state for a centrally managed workspace member. */
+export async function setTenantSecurityUserActive(
+  tenantId: string | number | bigint,
+  masterUserId: string | number | bigint,
+  isActive: boolean,
+): Promise<void> {
+  const pool = await getTenantPool(tenantId);
+  try {
+    await pool.request()
+      .input("masterUserId", sql.BigInt, masterUserId)
+      .input("isActive", sql.Bit, isActive)
+      .query(`
+        SET XACT_ABORT ON;
+        BEGIN TRY
+          BEGIN TRANSACTION;
+          DECLARE @userId BIGINT;
+          DECLARE @mainBranchId BIGINT;
+          SELECT @userId = UserId FROM security.Users WITH (UPDLOCK, HOLDLOCK)
+          WHERE MasterUserId = @masterUserId;
+          IF @userId IS NULL THROW 51011, 'TENANT_USER_NOT_FOUND', 1;
+
+          IF @isActive = 0
+          BEGIN
+            IF EXISTS (
+              SELECT 1 FROM security.UserRoles ur
+              INNER JOIN security.Roles r ON r.RoleId = ur.RoleId
+              WHERE ur.UserId = @userId AND r.Name = N'Administrator'
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM security.Users u
+              INNER JOIN security.UserRoles ur ON ur.UserId = u.UserId
+              INNER JOIN security.Roles r ON r.RoleId = ur.RoleId
+              WHERE u.IsActive = 1 AND u.UserId <> @userId AND r.Name = N'Administrator'
+            )
+              THROW 51013, 'LAST_ADMIN', 1;
+
+            UPDATE security.Users
+            SET IsActive = 0, UpdatedAt = SYSUTCDATETIME()
+            WHERE UserId = @userId;
+            UPDATE core.BranchUsers SET IsActive = 0 WHERE UserId = @userId;
+          END
+          ELSE
+          BEGIN
+            UPDATE security.Users
+            SET IsActive = 1, UpdatedAt = SYSUTCDATETIME()
+            WHERE UserId = @userId;
+
+            SELECT TOP (1) @mainBranchId = BranchId
+            FROM core.Branches
+            WHERE IsMain = 1 AND IsActive = 1 AND DeletedAt IS NULL
+            ORDER BY BranchId;
+            IF @mainBranchId IS NULL THROW 51012, 'TENANT_MAIN_BRANCH_NOT_FOUND', 1;
+            UPDATE core.BranchUsers SET IsActive = 1
+            WHERE BranchId = @mainBranchId AND UserId = @userId;
+            IF @@ROWCOUNT = 0
+              INSERT INTO core.BranchUsers (BranchId, UserId, IsActive, AssignedAt)
+              VALUES (@mainBranchId, @userId, 1, SYSUTCDATETIME());
+          END;
+          COMMIT TRANSACTION;
+        END TRY
+        BEGIN CATCH
+          IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+          THROW;
+        END CATCH;
+      `);
+  } finally {
+    await pool.close();
+  }
+}
