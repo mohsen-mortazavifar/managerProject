@@ -96,7 +96,7 @@ export default function JoinWorkspacePage() {
             <div className="auth-success"><CheckCircle2 size={22} /><span>فعال‌سازی با موفقیت انجام شد.</span></div>
             <p className="auth-description">
               عضویت شما در «{invitation?.businessName || "این کسب‌وکار"}» ثبت شد.
-              اگر قبلاً حساب کاربری داشته‌اید، رمز عبور قبلی شما حفظ شده است؛ در غیر این صورت، مالک کسب‌وکار باید رمز اولیه را برای شما تعیین کند.
+              رمز عبور توسط خود شما تعیین شده است یا رمز قبلی حساب موجود حفظ شده است.
             </p>
             <a className="auth-submit" href="/owner-login"><CheckCircle2 size={17} /> رفتن به صفحه ورود</a>
           </div>
