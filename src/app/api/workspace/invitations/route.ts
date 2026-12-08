@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
 import { getTenantSecurityRoles } from "@/lib/tenant-security";
-import { normalizeMobile } from "@/lib/auth/otp";
+import { generateOtp, hashOtp, normalizeMobile, OTP_MAX_ATTEMPTS, OTP_TTL_SECONDS } from "@/lib/auth/otp";
+import { sendSms } from "@/lib/sms/sendSMS";
+import { getLoginClientIp } from "@/lib/auth/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -76,25 +78,58 @@ export async function POST(request: Request) {
     if (Number(active.recordset[0]?.Total ?? 0) >= 20) return json({ error: "حداکثر ۲۰ دعوت‌نامه فعال مجاز است." }, 409);
     const token = randomBytes(32).toString("base64url");
     const invitationId = randomUUID();
+    const challengeId = randomUUID().toLowerCase();
+    const otp = generateOtp();
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const challengeExpiresAt = new Date(Date.now() + OTP_TTL_SECONDS * 1000);
+    const origin = new URL(request.url).origin;
+    const inviteUrl = `${origin}/join/${token}`;
+    const ip = getLoginClientIp(request);
+    const ipHash = ip ? digest(ip) : null;
+
     await pool.request()
       .input("invitationId", sql.UniqueIdentifier, invitationId)
       .input("tokenHash", sql.VarBinary(32), digest(token))
       .input("tenantId", sql.BigInt, tenant.TenantId)
-       .input("roleName", sql.NVarChar(200), roleName)
+      .input("roleName", sql.NVarChar(200), roleName)
       .input("mobile", sql.NVarChar(40), mobile)
       .input("fullName", sql.NVarChar(200), fullName)
       .input("createdByUserId", sql.BigInt, auth.user.userId)
-      .input("expiresAt", sql.DateTime2, new Date(Date.now() + 7 * 24 * 60 * 60 * 1000))
+      .input("expiresAt", sql.DateTime2, expiresAt)
       .query(`
         INSERT INTO dbo.WorkspaceInvitations
           (InvitationId, TokenHash, TenantId, RoleName, Mobile, FullName, CreatedByUserId, ExpiresAt)
         VALUES (@invitationId, @tokenHash, @tenantId, @roleName, @mobile, @fullName, @createdByUserId, @expiresAt);
       `);
-    const origin = new URL(request.url).origin;
+
+    await pool.request()
+      .input("challengeId", sql.UniqueIdentifier, challengeId)
+      .input("invitationId", sql.UniqueIdentifier, invitationId)
+      .input("mobile", sql.NVarChar(40), mobile)
+      .input("fullName", sql.NVarChar(200), fullName)
+      .input("otpHash", sql.VarBinary(32), hashOtp(challengeId, otp))
+      .input("expiresAt", sql.DateTime2, challengeExpiresAt)
+      .input("maxAttempts", sql.Int, OTP_MAX_ATTEMPTS)
+      .input("ipHash", sql.VarBinary(32), ipHash)
+      .query(`
+        INSERT INTO dbo.WorkspaceInviteOtpChallenges
+          (ChallengeId, InvitationId, Mobile, FullName, OtpHash, ExpiresAt, MaxAttempts, ClientIpHash)
+        VALUES (@challengeId, @invitationId, @mobile, @fullName, @otpHash, @expiresAt, @maxAttempts, @ipHash);
+      `);
+
+    const sms = await sendSms(mobile, `دعوت همکاری در Repair Master\nلینک فعال‌سازی: ${inviteUrl}\nکد تأیید: ${otp}\nاعتبار کد: ۵ دقیقه`);
+    if (!sms.success) {
+      await pool.request().input("invitationId", sql.UniqueIdentifier, invitationId)
+        .query("UPDATE dbo.WorkspaceInvitations SET RevokedAt=SYSUTCDATETIME() WHERE InvitationId=@invitationId;");
+      await pool.request().input("challengeId", sql.UniqueIdentifier, challengeId)
+        .query("UPDATE dbo.WorkspaceInviteOtpChallenges SET ConsumedAt=SYSUTCDATETIME() WHERE ChallengeId=@challengeId;");
+      return json({ error: "ارسال پیامک دعوت انجام نشد؛ دعوت‌نامه ایجاد نشد. تنظیمات پیامک را بررسی کنید." }, 503);
+    }
+
     return json({
-      message: "دعوت‌نامه ایجاد شد. لینک را فقط برای فرد موردنظر ارسال کنید.",
-      invitation: { invitationId, roleName, mobile, fullName, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
-      inviteUrl: `${origin}/join/${token}`
+      message: "دعوت‌نامه و پیامک فعال‌سازی برای شماره ثبت‌شده ارسال شد.",
+      invitation: { invitationId, roleName, mobile, fullName, expiresAt: expiresAt.toISOString() },
+      inviteUrl
     }, 201);
   } catch { return json({ error: "ایجاد دعوت‌نامه انجام نشد." }, 503); }
 }
