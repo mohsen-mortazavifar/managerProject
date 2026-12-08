@@ -196,15 +196,21 @@ export async function PATCH(request: Request) {
           const activeCountResult = await new sql.Request(tx)
             .input("tenantId", sql.BigInt, tenant.TenantId)
             .query(`
-              SELECT COUNT_BIG(*) AS Total
-              FROM dbo.TenantUsers tu
-              INNER JOIN dbo.Users u ON u.UserId = tu.UserId
-              WHERE tu.TenantId = @tenantId AND tu.IsActive = 1 AND u.DeletedAt IS NULL;
+              SELECT
+                (SELECT COUNT_BIG(*)
+                 FROM dbo.TenantUsers tu
+                 INNER JOIN dbo.Users u ON u.UserId = tu.UserId
+                 WHERE tu.TenantId = @tenantId AND tu.IsActive = 1 AND u.DeletedAt IS NULL) AS ActiveUsers,
+                (SELECT COUNT_BIG(*)
+                 FROM dbo.WorkspaceInvitations i
+                 WHERE i.TenantId = @tenantId AND i.AcceptedAt IS NULL AND i.RevokedAt IS NULL
+                   AND i.ExpiresAt > SYSUTCDATETIME()) AS PendingInvitations;
             `);
-          const activeCount = Number(activeCountResult.recordset[0]?.Total ?? 0);
-          if (activeCount >= maxUsers) {
+          const activeCount = Number(activeCountResult.recordset[0]?.ActiveUsers ?? 0);
+          const pendingInvitations = Number(activeCountResult.recordset[0]?.PendingInvitations ?? 0);
+          if (activeCount + pendingInvitations >= maxUsers) {
             await tx.rollback();
-            return json({ error: "ظرفیت کاربران تکمیل است؛ برای فعال‌سازی این کاربر باید ظرفیت اضافه شود یا یک عضویت دیگر غیرفعال شود.", code: "USER_CAPACITY_EXCEEDED" }, 409);
+            return json({ error: "ظرفیت کاربران با احتساب دعوت‌های در انتظار تکمیل است؛ برای فعال‌سازی این کاربر باید ظرفیت اضافه شود یا یک دعوت/عضویت دیگر آزاد شود.", code: "USER_CAPACITY_EXCEEDED" }, 409);
           }
         }
         await setTenantSecurityUserActive(tenant.TenantId, member.UserId, Boolean(input.isActive));
