@@ -6,7 +6,7 @@ import { ArrowRight, Building2, LogOut, Plus, RefreshCw, Search, X } from "lucid
 
 type Tenant = {
   tenantId: string; name: string; code: string; status: string;
-  contactEmail: string; contactMobile: string; createdAt: string;
+  contactEmail: string; contactMobile: string; smsEnabled: boolean; createdAt: string;
 };
 const statusLabels: Record<string, string> = {
   Pending: "در انتظار راه‌اندازی", Active: "فعال", Suspended: "تعلیق‌شده",
@@ -20,6 +20,8 @@ export default function TenantsPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [taskflowSmsAvailable, setTaskflowSmsAvailable] = useState<boolean | null>(null);
+  const [smsSavingTenantId, setSmsSavingTenantId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ name: "", code: "", contactEmail: "", contactMobile: "" });
 
@@ -40,6 +42,7 @@ export default function TenantsPage() {
       }
       if (!response.ok) { setError(result.error || "دریافت فهرست ناموفق بود."); return; }
       setTenants(result.tenants);
+      setTaskflowSmsAvailable(result.taskflowSmsAvailable === true);
     } catch { setError("ارتباط با سرور برقرار نشد."); }
     finally { setLoading(false); }
   }, [router]);
@@ -72,6 +75,7 @@ export default function TenantsPage() {
         }
 
         setTenants(result.tenants);
+        setTaskflowSmsAvailable(result.taskflowSmsAvailable === true);
         setError("");
         setLoading(false);
       } catch {
@@ -113,6 +117,33 @@ export default function TenantsPage() {
     finally { setSaving(false); }
   }
 
+  async function updateSmsActivation(tenant: Tenant) {
+    const enabled = !tenant.smsEnabled;
+    setSmsSavingTenantId(tenant.tenantId);
+    setError("");
+    try {
+      const response = await fetch(`/api/tenants/${encodeURIComponent(tenant.tenantId)}/sms-settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ enabled }),
+      });
+      const result = await response.json();
+      if (response.status === 401 || response.status === 403) {
+        sessionStorage.removeItem("repairMasterAccessToken");
+        router.replace("/login");
+        return;
+      }
+      if (!response.ok) { setError(result.error || "تغییر وضعیت پیامک انجام نشد."); return; }
+      setTenants((current) => current.map((item) =>
+        item.tenantId === tenant.tenantId ? { ...item, smsEnabled: Boolean(result.smsEnabled) } : item
+      ));
+    } catch {
+      setError("ارتباط با دیتابیس TaskFlow برقرار نشد.");
+    } finally {
+      setSmsSavingTenantId(null);
+    }
+  }
+
   async function logout() {
     try {
       await fetch("/api/auth/logout", {
@@ -149,6 +180,7 @@ export default function TenantsPage() {
           <span className="tenant-count">{tenants.length} مورد</span>
         </div>
 
+        {taskflowSmsAvailable === false && <div className="tenant-error" role="alert">اتصال مستقیم به دیتابیس TaskFlow برقرار نیست؛ تنظیمات TASKFLOW_DB_* در فایل .env را بررسی کنید. فعال‌سازی پیامک تا برقراری اتصال غیرفعال است.</div>}
         {error && <div className="tenant-error" role="alert">{error}</div>}
 
         <section className="tenant-table-wrap">
@@ -156,11 +188,22 @@ export default function TenantsPage() {
             <div className="tenant-state"><Building2 size={28} /><strong>کسب‌وکاری پیدا نشد</strong><span>اگر دیتابیس خالی است، از «کسب‌وکار جدید» شروع کنید.</span></div>
           ) : (
             <table className="tenant-table">
-              <thead><tr><th>نام کسب‌وکار</th><th>کد</th><th>ایمیل تماس</th><th>شماره تماس</th><th>وضعیت</th></tr></thead>
+              <thead><tr><th>نام کسب‌وکار</th><th>کد</th><th>ایمیل تماس</th><th>شماره تماس</th><th>وضعیت</th><th>ارسال پیامک</th></tr></thead>
               <tbody>{tenants.map((tenant) => <tr key={tenant.tenantId} onClick={() => router.push("/tenants/" + encodeURIComponent(tenant.tenantId))} style={{ cursor: "pointer" }} title="مشاهده پرونده کسب‌وکار">
                 <td><strong>{tenant.name}</strong><small>شناسه: {tenant.tenantId} · مشاهده جزئیات ←</small></td>
                 <td><code>{tenant.code}</code></td><td>{tenant.contactEmail || "—"}</td><td>{tenant.contactMobile || "—"}</td>
                 <td><span className={`tenant-status ${tenant.status === "Active" ? "is-active" : tenant.status === "Suspended" ? "is-suspended" : "is-pending"}`}>{statusLabels[tenant.status] || tenant.status}</span></td>
+                <td>
+                  <button type="button"
+                    className={`tenant-sms-toggle ${tenant.smsEnabled ? "is-on" : ""}`}
+                    role="switch" aria-checked={tenant.smsEnabled}
+                    disabled={taskflowSmsAvailable !== true || smsSavingTenantId === tenant.tenantId}
+                    onClick={(event) => { event.stopPropagation(); void updateSmsActivation(tenant); }}
+                    title={taskflowSmsAvailable === true ? "تغییر وضعیت ارسال پیامک" : "اتصال دیتابیس TaskFlow در دسترس نیست"}>
+                    <span className="tenant-sms-track"><span /></span>
+                    <span>{smsSavingTenantId === tenant.tenantId ? "..." : tenant.smsEnabled ? "فعال" : "غیرفعال"}</span>
+                  </button>
+                </td>
               </tr>)}</tbody>
             </table>
           )}
