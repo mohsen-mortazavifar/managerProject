@@ -75,6 +75,7 @@ export default function TenantsPage() {
         }
 
         setTenants(result.tenants);
+        setTaskflowSmsAvailable(result.taskflowSmsAvailable === true);
         setError("");
         setLoading(false);
       } catch {
