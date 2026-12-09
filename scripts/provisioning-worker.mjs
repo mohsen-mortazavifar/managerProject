@@ -469,6 +469,7 @@ async function processJob(pool, job) {
           IF @@ROWCOUNT <> 1 THROW 51001, 'Tenant database metadata update failed.', 1;
           UPDATE dbo.Tenants SET Status=N'Active', UpdatedAt=SYSUTCDATETIME()
           WHERE TenantId=@tenantId AND Status=N'Pending';
+
           UPDATE dbo.ProvisioningJobs
           SET Status='Succeeded', WorkerId=NULL, LockedUntil=NULL,
               CompletedAt=SYSUTCDATETIME(), LastErrorCode=NULL
@@ -524,12 +525,13 @@ async function main() {
   try {
     do {
       const job = await claimJob(pool);
-      if (!job) {
-        if (once) break;
-        await new Promise((resolve) => setTimeout(resolve, pollMs));
+      if (job) {
+        await processJob(pool, job);
         continue;
       }
-      await processJob(pool, job);
+
+      if (once) break;
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
     } while (!once);
   } finally {
     await pool.close();

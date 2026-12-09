@@ -158,10 +158,10 @@ export default function AdminSmsWalletPage() {
 
   return <main className="tenant-page" dir="rtl">
     <header className="tenant-topbar">
-      <button className="tenant-back" onClick={() => router.push("/admin")}><ArrowRight size={17} /> پنل مدیریت</button>
+      <button className="tenant-back" onClick={() => router.push("/")}><ArrowRight size={17} /> پنل مدیریت</button>
       <div className="tenant-brand"><span>RM</span><strong>مدیریت کیف پول پیامک</strong></div>
-      <div className="flex items-center gap-2">
-        <button className="tenant-back" onClick={() => router.push("/admin/sms-reconciliation")}>ارسال‌های مبهم</button>
+      <div className="sms-admin-actions">
+        <button className="tenant-back" onClick={() => router.push("/admin/sms-reconciliation")}>تطبیق ارسال‌ها</button>
         <button className="tenant-refresh" onClick={() => void load()} disabled={loading}><RefreshCw size={16} /> بروزرسانی</button>
       </div>
     </header>
@@ -170,10 +170,10 @@ export default function AdminSmsWalletPage() {
       {error && <div className="tenant-error" role="alert">{error}</div>}
       {notice && <div className="tenant-success" role="status">{notice}</div>}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4">
+      <section className="sms-admin-card">
         <h2 className="mb-3 text-sm font-bold">درخواست‌های شارژ در انتظار بررسی ({requests.length})</h2>
         {loading ? <div className="tenant-state">در حال دریافت اطلاعات...</div> : requests.length === 0 ? <div className="tenant-state">درخواست در انتظاری وجود ندارد.</div> :
-          <div className="space-y-3">{requests.map(item => <article key={item.SmsTopUpRequestId} className="rounded-xl border border-slate-200 p-3">
+          <div className="sms-request-list">{requests.map(item => <article key={item.SmsTopUpRequestId} className="sms-request-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><b className="text-sm">{item.TenantName}</b><p className="mt-1 text-[11px] text-slate-500">کد: {item.TenantCode} · شناسه: {item.TenantId}</p></div>
               <bdi dir="ltr" className="text-sm font-bold">{money(item.amountToman)}</bdi>
@@ -189,8 +189,8 @@ export default function AdminSmsWalletPage() {
           </article>)}</div>}
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <form onSubmit={saveTariff} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="sms-admin-grid">
+        <form onSubmit={saveTariff} className="sms-admin-card sms-admin-form">
           <h2 className="text-sm font-bold">تعریف تعرفه پیامک</h2>
           <label className="block text-xs">نوع تعرفه
             <select value={scope} onChange={e => setScope(e.target.value as "Base" | "Tenant")} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-2.5">
@@ -232,7 +232,7 @@ export default function AdminSmsWalletPage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-bold">تعرفه‌های ثبت‌شده</h2>
         {tariffs.length === 0 ? <p className="text-xs text-slate-500">تعرفه‌ای ثبت نشده است.</p> :
-          <div className="overflow-x-auto"><table className="tenant-table"><thead><tr><th>دامنه</th><th>Tenant</th><th>Encoding</th><th>قیمت هر Segment</th><th>نسخه</th><th>از تاریخ</th><th>تا تاریخ</th></tr></thead><tbody>
+          <div className="tenant-table-wrap"><table className="tenant-table"><thead><tr><th>دامنه</th><th>Tenant</th><th>Encoding</th><th>قیمت هر Segment</th><th>نسخه</th><th>از تاریخ</th><th>تا تاریخ</th></tr></thead><tbody>
             {tariffs.map((item, index) => <tr key={index}><td>{item.Scope === "Base" ? "پایه" : "اختصاصی"}</td><td>{item.tenantId || "—"}</td><td>{item.Encoding}</td><td>{money(item.pricePerSegmentToman)}</td><td>{item.Version}</td><td>{date(item.ValidFrom)}</td><td>{item.ValidTo ? date(item.ValidTo) : "فعال"}</td></tr>)}
           </tbody></table></div>}
       </section>

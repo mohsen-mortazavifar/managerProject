@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth } from "@/lib/auth/guard";
+import { isRepairIntegrationRequest } from "@/lib/auth/repair-integration";
+import { getTenantSmsEntitlement } from "@/lib/auth/sms-entitlement";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,10 +49,15 @@ export async function POST(request: Request, context: Context) {
         FROM dbo.TenantUsers tu
         INNER JOIN dbo.Tenants t ON t.TenantId = tu.TenantId
         WHERE tu.UserId=@userId AND tu.TenantId=@tenantId
-          AND tu.IsOwner=1 AND tu.IsActive=1
+          AND tu.IsActive=1
           AND t.DeletedAt IS NULL AND t.Status=N'Active';
       `);
-    if (!membership.recordset[0]) return fail("ارسال رسید فقط برای مالک تعمیرگاه مجاز است.", 403);
+    if (!membership.recordset[0] ||
+        (!Boolean(membership.recordset[0].IsOwner) && !isRepairIntegrationRequest(request))) {
+      return fail("ارسال رسید فقط برای مالک یا کاربر مجاز از طریق سامانه تعمیرات امکان‌پذیر است.", 403);
+    }
+    const smsEntitlement = await getTenantSmsEntitlement(tenantId);
+    if (!smsEntitlement.enabled) return fail("پلن فعال کسب‌وکار مجوز ارسال پیامک ندارد یا کیف پول پیامک غیرفعال است.", 403);
 
     const updated = await pool.request()
       .input("requestId", sql.BigInt, requestId)
