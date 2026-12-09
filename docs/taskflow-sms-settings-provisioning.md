@@ -1,59 +1,44 @@
-# Automatic TaskFlow SMS settings provisioning
+# Tenant SMS activation from ManagerProject
 
-This integration initializes `dbo.TenantSmsSettings` in the central TaskFlow database after a new tenant database has been provisioned successfully.
+ManagerProject activates or deactivates a tenant's SMS sending directly in the central TaskFlow SQL Server database. There is no TaskFlow HTTP API dependency in this flow.
 
-## Flow
+## UI behavior
 
-1. ManagerProject's tenant provisioning worker creates the tenant database and applies its tenant migrations.
-2. In the same Repair_Master transaction that activates the tenant database and completes the `CreateTenantDatabase` job, it inserts a row into `dbo.TenantTaskFlowSmsProvisioning`.
-3. The provisioning worker claims that row independently and calls TaskFlow `POST /api/tenant-sms-settings` using the server-to-server `x-taskflow-api-key` header.
-4. TaskFlow creates a missing `TenantSmsSettings` row with `IsEnabled=1`, `ProviderCode=ParsGreen`, and the configured sender number.
-5. Existing TaskFlow settings are returned unchanged. Repeated requests therefore do not re-enable a deliberately disabled tenant or overwrite its sender/provider configuration.
-6. ManagerProject records success or schedules a retry with backoff. A worker crash after TaskFlow commits is safe because the TaskFlow endpoint is idempotent.
+The `/tenants` page reads each tenant's `dbo.TenantSmsSettings.IsEnabled` value and displays an activation switch.
 
-TaskFlow's .NET Worker and SMS submission logic are not changed by this integration.
+- Turning the switch on updates an existing row's `IsEnabled` value to 1.
+- If no row exists, ManagerProject creates it with `ProviderCode`, `SenderNumber`, and optional rate limits from server environment variables.
+- Turning the switch off updates only `IsEnabled`; provider, sender, and rate-limit settings are preserved.
+- If the TaskFlow database connection is unavailable, the switch is disabled and the page displays a configuration warning.
 
-## Deployment
+## ManagerProject environment
 
-### 1. TaskFlow
+Configure these variables in the server-side ManagerProject `.env`:
 
-Deploy the `feature/sms-manual-retry-billing` branch containing `POST /api/tenant-sms-settings`.
+- `TASKFLOW_DB_SERVER`: SQL Server host for TaskFlow.
+- `TASKFLOW_DB_PORT`: SQL Server TCP port; defaults to 1433.
+- `TASKFLOW_DB_NAME`: central TaskFlow database name; defaults to `TaskFlow`.
+- `TASKFLOW_DB_USER`: dedicated SQL login.
+- `TASKFLOW_DB_PASSWORD`: password for that login.
+- `TASKFLOW_DB_ENCRYPT`: use `true` for encrypted SQL connections; defaults to true.
+- `TASKFLOW_DB_TRUST_SERVER_CERTIFICATE`: normally `false`; set true only for a trusted self-signed certificate in a controlled environment.
+- `TASKFLOW_SMS_PROVIDER_CODE`: provider code used only when creating a missing settings row; defaults to `ParsGreen`.
+- `PARSPACK_SMS_NUMBER`: sender number used only when creating a missing settings row.
+- `TASKFLOW_SMS_MAX_PER_MINUTE`: optional positive integer; empty means NULL.
+- `TASKFLOW_SMS_DAILY_LIMIT`: optional positive integer; empty means NULL.
 
-The endpoint uses the existing TaskFlow `TASKFLOW_API_KEY` and the existing `dbo.TenantSmsSettings` table created by `database/002_schema.sql`. No TaskFlow database migration is required.
+Do not use `NEXT_PUBLIC_*` names for any of these values.
 
-### 2. ManagerProject database
+## SQL permissions
 
-Run this migration once against the central `Repair_Master` database:
-
-`database/master-migrations/20261206_taskflow_sms_settings_provisioning.sql`
-
-It creates the durable integration queue `dbo.TenantTaskFlowSmsProvisioning`.
-
-### 3. ManagerProject environment
-
-Configure these variables for the provisioning worker:
-
-- `TASKFLOW_API_BASE_URL`: base HTTPS URL of the deployed TaskFlow web API, without a path.
-- `TASKFLOW_API_KEY`: exactly the same secret configured as TaskFlow `TASKFLOW_API_KEY`.
-- `PARSPACK_SMS_NUMBER`: the verified ParsGreen sender number to initialize new tenants with.
-
-Keep the TaskFlow API key server-side. Do not use a `NEXT_PUBLIC_*` variable.
-
-### 4. Restart the ManagerProject provisioning worker
-
-The worker processes the existing database-provisioning queue first, then processes pending TaskFlow SMS settings registrations. A TaskFlow outage does not roll back or repeat tenant database creation.
-
-## Retry and diagnostics
-
-The queue stores one row per TenantId. States are `Pending`, `Running`, `RetryScheduled`, `Succeeded`, and `Failed`. The worker uses a lease to prevent two instances from provisioning the same Tenant simultaneously and retries transient failures with backoff. After the configured maximum attempts, the row is marked `Failed` and `LastError` contains the last failure.
-
-Inspect status with:
+Create a dedicated SQL login for ManagerProject. Grant only the permissions needed on `dbo.TenantSmsSettings`:
 
 ```sql
-SELECT TenantId, Status, AttemptCount, MaxAttempts, NextAttemptAt,
-       WorkerId, LockedUntil, LastError, CreatedAt, UpdatedAt, CompletedAt
-FROM dbo.TenantTaskFlowSmsProvisioning
-ORDER BY CreatedAt DESC;
+GRANT SELECT, INSERT, UPDATE ON dbo.TenantSmsSettings TO [taskflow_sms_manager];
 ```
 
-This flow applies automatically to tenants whose database provisioning completes after deployment. Existing tenants are not backfilled or modified by this change.
+The login must not be a database owner or have `db_owner` membership. The TaskFlow Worker continues to own SMS processing and sending.
+
+## Important
+
+The existing `TenantTaskFlowSmsProvisioning` table/migration may remain in databases from the previous API-based experiment, but the current ManagerProject provisioning worker no longer enqueues or processes those jobs. Do not drop the table automatically because it may already exist.
