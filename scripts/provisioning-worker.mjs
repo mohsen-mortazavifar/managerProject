@@ -61,130 +61,6 @@ async function writeLog(pool, job, status, step, message, details = null) {
 }
 
 
-async function claimTaskFlowSmsProvisioning(pool) {
-  await pool.request().query(`
-    UPDATE dbo.TenantTaskFlowSmsProvisioning
-    SET Status = CASE WHEN AttemptCount >= MaxAttempts THEN N'Failed' ELSE N'RetryScheduled' END,
-        NextAttemptAt = CASE
-          WHEN AttemptCount >= MaxAttempts THEN NextAttemptAt
-          ELSE DATEADD(minute, CASE WHEN AttemptCount < 2 THEN 1 WHEN AttemptCount < 4 THEN 5 ELSE 15 END, SYSUTCDATETIME())
-        END,
-        WorkerId = NULL, LockedUntil = NULL, UpdatedAt = SYSUTCDATETIME(),
-        LastError = COALESCE(LastError, N'Worker lease expired before TaskFlow SMS settings provisioning completed.')
-    WHERE Status = N'Running' AND LockedUntil <= SYSUTCDATETIME();
-  `);
-
-  const tx = new sql.Transaction(pool);
-  await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
-  try {
-    const result = await new sql.Request(tx)
-      .input("workerId", sql.NVarChar(200), workerId)
-      .input("leaseSeconds", sql.Int, leaseSeconds)
-      .query(`
-        ;WITH nextJob AS (
-          SELECT TOP (1) *
-          FROM dbo.TenantTaskFlowSmsProvisioning WITH (UPDLOCK, READPAST, ROWLOCK)
-          WHERE Status IN (N'Pending', N'RetryScheduled')
-            AND NextAttemptAt <= SYSUTCDATETIME()
-            AND AttemptCount < MaxAttempts
-          ORDER BY NextAttemptAt, CreatedAt, TenantId
-        )
-        UPDATE nextJob
-        SET Status = N'Running',
-            WorkerId = @workerId,
-            LockedUntil = DATEADD(second, @leaseSeconds, SYSUTCDATETIME()),
-            AttemptCount = AttemptCount + 1,
-            UpdatedAt = SYSUTCDATETIME()
-        OUTPUT INSERTED.TenantId, INSERTED.AttemptCount, INSERTED.MaxAttempts;
-      `);
-    await tx.commit();
-    return result.recordset[0] || null;
-  } catch (error) {
-    try { await tx.rollback(); } catch { }
-    throw error;
-  }
-}
-
-async function processTaskFlowSmsProvisioning(pool, job) {
-  try {
-    const baseUrl = String(process.env.TASKFLOW_API_BASE_URL || "").trim().replace(/\/+$/, "");
-    const apiKey = String(process.env.TASKFLOW_API_KEY || "").trim();
-    const senderNumber = String(process.env.PARSPACK_SMS_NUMBER || "").trim();
-    if (!baseUrl) throw new Error("TASKFLOW_API_BASE_URL_NOT_CONFIGURED");
-    if (!apiKey) throw new Error("TASKFLOW_API_KEY_NOT_CONFIGURED");
-    if (!senderNumber) throw new Error("PARSPACK_SMS_NUMBER_NOT_CONFIGURED");
-
-    const url = new URL(baseUrl);
-    if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
-      throw new Error("TASKFLOW_API_BASE_URL_MUST_USE_HTTPS");
-    }
-
-    const response = await fetch(`${baseUrl}/api/tenant-sms-settings`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-taskflow-api-key": apiKey,
-      },
-      body: JSON.stringify({ tenantId: String(job.TenantId), senderNumber }),
-      signal: AbortSignal.timeout(20000),
-    });
-    const responseText = await response.text();
-    if (!response.ok) {
-      throw new Error(`TASKFLOW_SMS_SETTINGS_API_HTTP_${response.status}: ${responseText.slice(0, 1000)}`);
-    }
-
-    let result;
-    try { result = JSON.parse(responseText); }
-    catch { throw new Error("TASKFLOW_SMS_SETTINGS_API_INVALID_JSON"); }
-    if (String(result?.settings?.tenantId || "") !== String(job.TenantId)) {
-      throw new Error("TASKFLOW_SMS_SETTINGS_API_TENANT_MISMATCH");
-    }
-
-    const updated = await pool.request()
-      .input("tenantId", sql.BigInt, job.TenantId)
-      .input("workerId", sql.NVarChar(200), workerId)
-      .query(`
-        UPDATE dbo.TenantTaskFlowSmsProvisioning
-        SET Status = N'Succeeded', WorkerId = NULL, LockedUntil = NULL,
-            CompletedAt = SYSUTCDATETIME(), UpdatedAt = SYSUTCDATETIME(), LastError = NULL
-        WHERE TenantId = @tenantId AND WorkerId = @workerId
-          AND Status = N'Running' AND LockedUntil > SYSUTCDATETIME();
-        SELECT @@ROWCOUNT AS Affected;
-      `);
-    if (Number(updated.recordset[0]?.Affected) !== 1) {
-      throw new Error("TASKFLOW_SMS_SETTINGS_PROVISIONING_LEASE_LOST");
-    }
-    console.log(`[Tenant ${job.TenantId}] TaskFlow SMS settings provisioned (created=${Boolean(result.created)}).`);
-  } catch (error) {
-    const message = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
-    const failed = Number(job.AttemptCount) >= Number(job.MaxAttempts);
-    const updated = await pool.request()
-      .input("tenantId", sql.BigInt, job.TenantId)
-      .input("workerId", sql.NVarChar(200), workerId)
-      .input("failed", sql.Bit, failed)
-      .input("error", sql.NVarChar(2000), message)
-      .query(`
-        UPDATE dbo.TenantTaskFlowSmsProvisioning
-        SET Status = CASE WHEN @failed = 1 THEN N'Failed' ELSE N'RetryScheduled' END,
-            NextAttemptAt = CASE
-              WHEN @failed = 1 THEN NextAttemptAt
-              ELSE DATEADD(minute, CASE WHEN AttemptCount < 2 THEN 1 WHEN AttemptCount < 4 THEN 5 ELSE 15 END, SYSUTCDATETIME())
-            END,
-            WorkerId = NULL, LockedUntil = NULL, LastError = @error,
-            UpdatedAt = SYSUTCDATETIME()
-        WHERE TenantId = @tenantId AND WorkerId = @workerId AND Status = N'Running'
-          AND LockedUntil > SYSUTCDATETIME();
-        SELECT @@ROWCOUNT AS Affected;
-      `);
-    if (Number(updated.recordset[0]?.Affected) === 1) {
-      console.error(`[Tenant ${job.TenantId}] TaskFlow SMS settings ${failed ? "failed" : "retry scheduled"}: ${message}`);
-    } else {
-      console.error(`[Tenant ${job.TenantId}] TaskFlow SMS settings result was not recorded because the worker lease was lost.`);
-    }
-  }
-}
-
-
 //اینجا ورکر تلاش های مربوط به ایجاد دیتابیس رو زمانبندی میکند
 //یا در صورت اتمام تلاش ها Faildمیکند
 //سپس در جدول TenantProvisioningLogs لاگ میکند
@@ -594,15 +470,6 @@ async function processJob(pool, job) {
           UPDATE dbo.Tenants SET Status=N'Active', UpdatedAt=SYSUTCDATETIME()
           WHERE TenantId=@tenantId AND Status=N'Pending';
 
-          IF NOT EXISTS (
-            SELECT 1 FROM dbo.TenantTaskFlowSmsProvisioning WITH (UPDLOCK, HOLDLOCK)
-            WHERE TenantId = @tenantId
-          )
-          BEGIN
-            INSERT INTO dbo.TenantTaskFlowSmsProvisioning (TenantId, Status, NextAttemptAt)
-            VALUES (@tenantId, N'Pending', SYSUTCDATETIME());
-          END;
-
           UPDATE dbo.ProvisioningJobs
           SET Status='Succeeded', WorkerId=NULL, LockedUntil=NULL,
               CompletedAt=SYSUTCDATETIME(), LastErrorCode=NULL
@@ -660,12 +527,6 @@ async function main() {
       const job = await claimJob(pool);
       if (job) {
         await processJob(pool, job);
-        continue;
-      }
-
-      const taskFlowSmsJob = await claimTaskFlowSmsProvisioning(pool);
-      if (taskFlowSmsJob) {
-        await processTaskFlowSmsProvisioning(pool, taskFlowSmsJob);
         continue;
       }
 
