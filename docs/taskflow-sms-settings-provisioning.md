@@ -34,7 +34,8 @@ Do not use `NEXT_PUBLIC_*` names for any of these values.
 Create a dedicated SQL login for ManagerProject. Grant only the permissions needed on `dbo.TenantSmsSettings`:
 
 ```sql
-GRANT SELECT, INSERT, UPDATE ON dbo.TenantSmsSettings TO [taskflow_sms_manager];
+GRANT SELECT, INSERT ON dbo.TenantSmsSettings TO [taskflow_sms_manager];
+GRANT UPDATE (IsEnabled, UpdatedAt) ON dbo.TenantSmsSettings TO [taskflow_sms_manager];
 ```
 
 The login must not be a database owner or have `db_owner` membership. The TaskFlow Worker continues to own SMS processing and sending.
