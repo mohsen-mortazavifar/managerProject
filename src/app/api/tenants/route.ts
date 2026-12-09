@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireSystemAdmin } from "@/lib/auth/guard";
+import { getTaskFlowSqlPool, taskFlowSql } from "@/lib/taskflow-db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,17 +30,45 @@ export async function GET(request: Request) {
         ORDER BY CreatedAt DESC, TenantId DESC;
       `);
 
+    const smsEnabledByTenant = new Map<string, boolean>();
+    let taskflowSmsAvailable = true;
+    try {
+      if (result.recordset.length > 0) {
+        const taskFlowPool = await getTaskFlowSqlPool();
+        const smsRequest = taskFlowPool.request();
+        const tenantParams = result.recordset.map((row, index) => {
+          const parameterName = `tenantId${index}`;
+          smsRequest.input(parameterName, taskFlowSql.BigInt, String(row.TenantId));
+          return `@${parameterName}`;
+        });
+        const smsResult = await smsRequest.query(`
+          SELECT TenantId, IsEnabled
+          FROM dbo.TenantSmsSettings
+          WHERE TenantId IN (${tenantParams.join(", ")});
+        `);
+        for (const setting of smsResult.recordset) {
+          smsEnabledByTenant.set(String(setting.TenantId), Boolean(setting.IsEnabled));
+        }
+      }
+    } catch {
+      taskflowSmsAvailable = false;
+    }
+
     return NextResponse.json(
-      { tenants: result.recordset.map((row) => ({
-        tenantId: String(row.TenantId),
-        name: String(row.Name),
-        code: String(row.Code),
-        status: String(row.Status),
-        contactEmail: row.ContactEmail == null ? "" : String(row.ContactEmail),
-        contactMobile: row.ContactMobile == null ? "" : String(row.ContactMobile),
-        createdAt: row.CreatedAt,
-        updatedAt: row.UpdatedAt,
-      })) },
+      {
+        taskflowSmsAvailable,
+        tenants: result.recordset.map((row) => ({
+          tenantId: String(row.TenantId),
+          name: String(row.Name),
+          code: String(row.Code),
+          status: String(row.Status),
+          contactEmail: row.ContactEmail == null ? "" : String(row.ContactEmail),
+          contactMobile: row.ContactMobile == null ? "" : String(row.ContactMobile),
+          smsEnabled: smsEnabledByTenant.get(String(row.TenantId)) ?? false,
+          createdAt: row.CreatedAt,
+          updatedAt: row.UpdatedAt,
+        })),
+      },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {
