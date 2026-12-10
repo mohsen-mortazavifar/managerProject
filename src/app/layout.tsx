@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { iranYekan } from "@/lib/fonts";
+import AuthSessionMonitor from "@/components/auth-session-monitor";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +15,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fa" dir="rtl" className={`${iranYekan.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <AuthSessionMonitor />
+        {children}
+      </body>
     </html>
   );
 }
