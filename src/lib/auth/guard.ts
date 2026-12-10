@@ -150,7 +150,8 @@ export async function requireAuth(request: Request): Promise<AuthGuardResult> {
         ...(tokenUser.tenantId ? { tenantId: tokenUser.tenantId } : {}),
       },
     };
-  } catch {
+  } catch (error) {
+    console.error("[auth/guard] access check failed:", error);
     return {
       ok: false,
       response: NextResponse.json(
