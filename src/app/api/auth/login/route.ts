@@ -112,13 +112,12 @@ export async function POST(request: Request) {
     response.headers.set("Cache-Control", "no-store");
     response.headers.set("Pragma", "no-cache");
     return response;
-  } catch{
-   
-
-  return NextResponse.json(
+  } catch (error) {
+    console.error("[auth/login] error:", error);
+    return NextResponse.json(
     {
       error:
-        "ورود موقتاً در دسترس نیست. تنظیمات سرور و اجرای اسکریپت محدودسازی ورود را بررسی کنید.",
+        "ورود موقتاً در دسترس نیست. خطای سرور را بررسی کنید.",
     },
     { status: 503, headers: { "Cache-Control": "no-store" } },
   );
