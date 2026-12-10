@@ -81,7 +81,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "ورود موقتاً در دسترس نیست. تنظیمات سرور و اجرای اسکریپت محدودسازی ورود را بررسی کنید.",
+          "ورود موقتاً در دسترس نیست. خطای سرور را بررسی کنید.",
       },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
