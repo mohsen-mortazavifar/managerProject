@@ -107,7 +107,7 @@ export default function Home() {
 
   useEffect(() => {
     const token = sessionStorage.getItem("repairMasterAccessToken");
-    if (!token) { router.replace("/owner-login"); return; }
+    if (!token) { router.replace("/login"); return; }
     let cancelled = false;
     void (async () => {
       try {
@@ -115,8 +115,7 @@ export default function Home() {
         const data = await response.json();
         if (cancelled) return;
         if (response.status === 401) {
-          sessionStorage.removeItem("repairMasterAccessToken");
-          router.replace("/login");
+          // AuthSessionMonitor clears the expired token and selects the correct login route.
           return;
         }
         if (response.status === 403 && data.code === "SUBSCRIPTION_REQUIRED") {
