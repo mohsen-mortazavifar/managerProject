@@ -104,6 +104,7 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [checkingAccess, setCheckingAccess] = useState(true);
+  const [accessError, setAccessError] = useState("");
 
   useEffect(() => {
     const token = sessionStorage.getItem("repairMasterAccessToken");
@@ -122,13 +123,21 @@ export default function Home() {
           router.replace(data.redirectTo || "/workspace/subscription2");
           return;
         }
-        if (!response.ok || !data.user?.isPlatformUser) {
+        if (!response.ok) {
+          setAccessError(data.error || "بررسی دسترسی فعلاً امکان‌پذیر نیست.");
+          setCheckingAccess(false);
+          return;
+        }
+        if (!data.user?.isPlatformUser) {
           router.replace("/workspace");
           return;
         }
         setCheckingAccess(false);
       } catch {
-        if (!cancelled) router.replace("/owner-login");
+        if (!cancelled) {
+          setAccessError("ارتباط با سرور برقرار نشد. وضعیت سرور و دیتابیس را بررسی کنید.");
+          setCheckingAccess(false);
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -139,6 +148,16 @@ export default function Home() {
   );
 
   if (checkingAccess) return <main className="tenant-page" dir="rtl"><section className="tenant-content"><div className="tenant-state">در حال بررسی دسترسی مدیر سیستم...</div></section></main>;
+  if (accessError) return (
+    <main className="tenant-page" dir="rtl">
+      <section className="tenant-content">
+        <div className="tenant-state" role="alert">
+          <p>{accessError}</p>
+          <button type="button" className="auth-submit" onClick={() => window.location.reload()}>تلاش مجدد</button>
+        </div>
+      </section>
+    </main>
+  );
 
   return (
     <div className="app-shell" dir="rtl">
