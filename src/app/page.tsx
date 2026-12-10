@@ -120,8 +120,7 @@ export default function Home() {
           return;
         }
         if (response.status === 403 && data.code === "SUBSCRIPTION_REQUIRED") {
-          sessionStorage.removeItem("repairMasterAccessToken");
-          router.replace("/login");
+          router.replace(data.redirectTo || "/workspace/subscription2");
           return;
         }
         if (!response.ok || !data.user?.isPlatformUser) {
