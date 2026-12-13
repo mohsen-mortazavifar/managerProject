@@ -102,10 +102,25 @@ export async function POST(request: Request) {
       if (user && (user.DeletedAt || !Boolean(user.IsActive))) {
         await tx.rollback(); return json({ error: "حساب این شماره غیرفعال است؛ با مدیر سیستم تماس بگیرید." }, 403);
       }
-      if (!user?.PasswordHash && (typeof input.password !== "string" || !isPasswordPolicyValid(input.password) || input.password !== input.confirmPassword)) {
-        await tx.rollback(); return json({ error: "برای حساب جدید، رمز باید حداقل ۱۲ کاراکتر و شامل حرف انگلیسی، عدد و نماد (مانند @) باشد و تکرار آن صحیح باشد." }, 400);
+      const hasPasswordInput = typeof input.password === "string" && input.password.length > 0;
+      if (input.password !== undefined && typeof input.password !== "string") {
+        await tx.rollback();
+        return json({ error: "رمز عبور معتبر نیست." }, 400);
       }
-      const passwordHash = user?.PasswordHash ? String(user.PasswordHash) : await hashPassword(String(input.password));
+      if (!user?.PasswordHash && !hasPasswordInput) {
+        await tx.rollback();
+        return json({ error: "برای ایجاد حساب جدید، تعیین رمز عبور الزامی است." }, 400);
+      }
+      if (hasPasswordInput && (
+        !isPasswordPolicyValid(input.password as string) ||
+        input.password !== input.confirmPassword
+      )) {
+        await tx.rollback();
+        return json({ error: "رمز عبور باید حداقل ۱۲ کاراکتر و شامل حداقل یک حرف انگلیسی، یک عدد و یک نماد مانند @ باشد و تکرار آن صحیح باشد." }, 400);
+      }
+      const passwordHash = hasPasswordInput
+        ? await hashPassword(input.password as string)
+        : String(user?.PasswordHash || "");
       if (!user) {
         userResult = await new sql.Request(tx).input("mobile", sql.NVarChar(40), mobile)
           .input("fullName", sql.NVarChar(200), String(row.FullName).trim())
@@ -119,7 +134,7 @@ export async function POST(request: Request) {
       } else {
         await new sql.Request(tx).input("userId", sql.BigInt, user.UserId)
           .input("passwordHash", sql.NVarChar(1000), passwordHash)
-          .query("UPDATE dbo.Users SET MobileVerifiedAt = COALESCE(MobileVerifiedAt, SYSUTCDATETIME()), PasswordHash = COALESCE(PasswordHash, @passwordHash), UpdatedAt = SYSUTCDATETIME() WHERE UserId = @userId;");
+          .query("UPDATE dbo.Users SET MobileVerifiedAt = COALESCE(MobileVerifiedAt, SYSUTCDATETIME()), PasswordHash = @passwordHash, UpdatedAt = SYSUTCDATETIME() WHERE UserId = @userId;");
       }
 
       const consumed = await new sql.Request(tx)
