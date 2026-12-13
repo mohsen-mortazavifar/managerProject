@@ -30,6 +30,9 @@ export default function JoinWorkspacePage() {
   const [activated, setActivated] = useState(false);
   const [transferRequired, setTransferRequired] = useState(false);
   const [previousTenantName, setPreviousTenantName] = useState("");
+  const passwordPolicyValid = password.length >= 12 && password.length <= 1024 &&
+    /[A-Za-z]/.test(password) && /[0-9]/.test(password) && /[!-/:-@[-`{-~]/.test(password);
+  const passwordInputValid = password.length === 0 || (passwordPolicyValid && password === confirmPassword);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +52,14 @@ export default function JoinWorkspacePage() {
     return () => { cancelled = true; };
   }, [token]);
 
+  useEffect(() => {
+    if (!activated) return;
+    const redirectTimer = window.setTimeout(() => {
+      window.location.replace("https://repairs.onland.ir");
+    }, 1200);
+    return () => window.clearTimeout(redirectTimer);
+  }, [activated]);
+
   async function requestCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setNotice(""); setTransferRequired(false); setBusy(true);
     try {
@@ -65,7 +76,13 @@ export default function JoinWorkspacePage() {
   }
 
   async function verifyCode(event?: FormEvent<HTMLFormElement>, confirmTransfer = false) {
-    event?.preventDefault(); setError(""); setBusy(true);
+    event?.preventDefault();
+    setError("");
+    if (password && (!passwordPolicyValid || password !== confirmPassword)) {
+      setError("رمز عبور باید حداقل ۱۲ کاراکتر و شامل حرف انگلیسی، عدد و نماد مانند @ باشد و تکرار آن صحیح باشد.");
+      return;
+    }
+    setBusy(true);
     try {
       const response = await fetch("/api/auth/workspace-invitation/verify", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -104,7 +121,7 @@ export default function JoinWorkspacePage() {
               عضویت شما در «{invitation?.businessName || "این کسب‌وکار"}» ثبت شد.
               رمز عبور توسط خود شما تعیین شده است یا رمز قبلی حساب موجود حفظ شده است.
             </p>
-            <a className="auth-submit" href="/owner-login"><CheckCircle2 size={17} /> رفتن به صفحه ورود</a>
+            <a className="auth-submit" href="https://repairs.onland.ir"><CheckCircle2 size={17} /> ورود به نرم‌افزار</a>
           </div>
         ) : <>
         {invitation ? (
@@ -129,8 +146,9 @@ export default function JoinWorkspacePage() {
             {notice && <p className="auth-success" role="status"><CheckCircle2 size={17} />{notice}</p>}
             <label htmlFor="code"><KeyRound size={15} /> کد ۶ رقمی پیامک</label>
             <input id="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="123456" dir="ltr" />
-            <label htmlFor="password"><KeyRound size={15} /> رمز عبور (فقط برای حساب جدید)</label>
-            <input id="password" type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={password} onChange={e => setPassword(e.target.value)} placeholder="حداقل ۱۲ نویسه؛ برای حساب قبلی خالی بگذارید" dir="ltr" />
+            <label htmlFor="password"><KeyRound size={15} /> رمز عبور جدید (اختیاری برای حفظ رمز قبلی)</label>
+            <input id="password" type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={password} onChange={e => setPassword(e.target.value)} placeholder="حداقل ۱۲ نویسه؛ برای حفظ رمز قبلی خالی بگذارید" dir="ltr" />
+            <p className="auth-description">در صورت تعیین رمز جدید، باید حداقل ۱۲ کاراکتر و شامل حرف انگلیسی، عدد و نماد مانند @ باشد.</p>
             <label htmlFor="confirmPassword">تکرار رمز عبور</label>
             <input id="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} dir="ltr" />
             {error && <p className="auth-error" role="alert">{error}</p>}
@@ -140,7 +158,7 @@ export default function JoinWorkspacePage() {
                   این شماره هم‌اکنون عضو «{previousTenantName}» است. با تأیید شما، عضویت آن کسب‌وکار غیرفعال و عضویت «{invitation.businessName}» فعال می‌شود.
                   سوابق و اطلاعات کسب‌وکار قبلی حذف نخواهد شد. نشست‌های قبلی نیز دیگر به آن کسب‌وکار دسترسی نخواهند داشت.
                 </p>
-                <button className="auth-submit" disabled={busy || code.length !== 6} type="button" onClick={() => verifyCode(undefined, true)}>
+                <button className="auth-submit" disabled={busy || code.length !== 6 || !passwordInputValid} type="button" onClick={() => verifyCode(undefined, true)}>
                   {busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}
                   {busy ? "در حال انتقال..." : "تأیید انتقال و پذیرش دعوت"}
                 </button>
@@ -150,7 +168,7 @@ export default function JoinWorkspacePage() {
               </div>
             ) : (
               <>
-                <button className="auth-submit" disabled={busy || code.length !== 6} type="submit">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}{busy ? "در حال بررسی..." : "تأیید شماره و عضویت"}</button>
+                <button className="auth-submit" disabled={busy || code.length !== 6 || !passwordInputValid} type="submit">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}{busy ? "در حال بررسی..." : "تأیید شماره و عضویت"}</button>
                 <button className="auth-secondary" type="button" onClick={() => { setChallengeId(""); setCode(""); setNotice(""); setError(""); setTransferRequired(false); }}>تغییر اطلاعات</button>
               </>
             )}
