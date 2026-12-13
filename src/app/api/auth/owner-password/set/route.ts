@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPassword, isPasswordPolicyValid } from "@/lib/auth/password";
 import { requireAuth } from "@/lib/auth/guard";
 
 export const runtime = "nodejs";
@@ -22,8 +22,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "رمز عبور معتبر نیست." }, { status: 400 });
   }
   const password = (body as { password: string }).password;
-  if (password.length < 12 || password.length > 1024) {
-    return NextResponse.json({ error: "رمز عبور باید حداقل ۱۲ کاراکتر باشد." }, { status: 400 });
+  if (!isPasswordPolicyValid(password)) {
+    return NextResponse.json({ error: "رمز عبور باید حداقل ۱۲ کاراکتر و شامل حداقل یک حرف انگلیسی، یک عدد و یک نماد مانند @ باشد." }, { status: 400 });
   }
 
   try {
