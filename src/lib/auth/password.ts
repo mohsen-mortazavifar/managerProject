@@ -22,13 +22,22 @@ function decodeBase64Url(value: string): Buffer {
   return Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
 }
 
+/** Enforces the password policy for every newly created or changed password. */
+export function isPasswordPolicyValid(password: string): boolean {
+  if (password.length < 12 || password.length > 1024) return false;
+  const hasEnglishLetter = /[A-Za-z]/.test(password);
+  const hasDigit = /[0-9]/.test(password);
+  const hasAsciiSpecial = /[!-/:-@[-`{-~]/.test(password);
+  return hasEnglishLetter && hasDigit && hasAsciiSpecial;
+}
+
 /**
  * Creates new password hashes for accounts created by this application.
  * Existing ASP.NET Core Identity V2/V3 hashes are also supported below.
  */
 export async function hashPassword(password: string): Promise<string> {
-  if (password.length < 12 || password.length > 1024) {
-    throw new Error("Password must be between 12 and 1024 characters.");
+  if (!isPasswordPolicyValid(password)) {
+    throw new Error("Password must be 12-1024 characters and include an English letter, a digit, and an ASCII special character.");
   }
 
   const salt = randomBytes(16);
