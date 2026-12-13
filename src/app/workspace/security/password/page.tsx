@@ -16,7 +16,9 @@ export default function BackupPasswordPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage("");
     if (password !== confirm) { setError("رمز عبور و تکرار آن یکسان نیستند."); return; }
-    if (password.length < 12) { setError("رمز عبور باید حداقل ۱۲ کاراکتر باشد."); return; }
+    if (password.length < 12 || password.length > 1024 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password) || !/[!-/:-@[-`{-~]/.test(password)) {
+      setError("رمز عبور باید حداقل ۱۲ کاراکتر و شامل حداقل یک حرف انگلیسی، یک عدد و یک نماد مانند @ باشد."); return;
+    }
     const token = sessionStorage.getItem("repairMasterAccessToken");
     if (!token) { router.replace("/owner-login"); return; }
 
@@ -42,7 +44,7 @@ export default function BackupPasswordPage() {
         <div className="auth-brand"><span>RM</span><div><strong>Repair Master</strong><small>امنیت حساب</small></div></div>
         <div className="auth-icon"><LockKeyhole size={23} /></div>
         <h1>تنظیم رمز عبور پشتیبان</h1>
-        <p className="auth-description">ابتدا با پیامک وارد شوید، سپس می‌توانید یک رمز عبور حداقل ۱۲ کاراکتری برای مواقعی که پیامک در دسترس نیست تنظیم کنید.</p>
+        <p className="auth-description">رمز باید حداقل ۱۲ کاراکتر و شامل حداقل یک حرف انگلیسی، یک عدد و یک نماد مانند @ باشد.</p>
         <form className="auth-form" onSubmit={submit}>
           <label htmlFor="password">رمز عبور جدید</label>
           <input id="password" type="password" autoComplete="new-password" minLength={12} maxLength={1024} required value={password} onChange={e => setPassword(e.target.value)} />
