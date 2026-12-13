@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPassword, isPasswordPolicyValid } from "@/lib/auth/password";
 import { getLoginClientIp } from "@/lib/auth/rate-limit";
 
 export const runtime = "nodejs";
@@ -56,8 +56,8 @@ export async function POST(request: Request) {
   if (mobile && !mobilePattern.test(mobile)) {
     return errorResponse("شماره همراه معتبر نیست.", 400);
   }
-  if (password.length < 12 || password.length > 1024) {
-    return errorResponse("رمز عبور باید حداقل ۱۲ و حداکثر ۱۰۲۴ کاراکتر باشد.", 400);
+  if (!isPasswordPolicyValid(password)) {
+    return errorResponse("رمز عبور باید حداقل ۱۲ کاراکتر و شامل حداقل یک حرف انگلیسی، یک عدد و یک نماد مانند @ باشد.", 400);
   }
   if (!businessName || businessName.length > 200) {
     return errorResponse("نام کسب‌وکار الزامی است و حداکثر ۲۰۰ کاراکتر دارد.", 400);
