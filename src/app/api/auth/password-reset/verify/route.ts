@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { normalizeMobile, safeCompareOtpHash } from "@/lib/auth/otp";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPassword, isPasswordPolicyValid } from "@/lib/auth/password";
 import { updateTenantSecurityUserPasswordHash } from "@/lib/tenant-security";
 
 export const runtime = "nodejs";
@@ -16,9 +16,9 @@ export async function POST(request: Request) {
   if (typeof input.mobile !== "string" || typeof input.challengeId !== "string" ||
       !/^[0-9a-f-]{36}$/i.test(input.challengeId) || typeof input.code !== "string" ||
       !/^\d{6}$/.test(input.code) || typeof input.password !== "string" ||
-      input.password.length < 12 || input.password.length > 1024 ||
+      !isPasswordPolicyValid(input.password) ||
       input.password !== input.confirmPassword) {
-    return json({ error: "اطلاعات بازیابی معتبر نیست؛ رمز باید حداقل ۱۲ نویسه باشد و تکرار آن مطابقت داشته باشد." }, 400);
+    return json({ error: "اطلاعات بازیابی معتبر نیست؛ رمز باید حداقل ۱۲ کاراکتر و شامل حرف انگلیسی، عدد و نماد (مانند @) باشد و تکرار آن مطابقت داشته باشد." }, 400);
   }
   let mobile: string;
   try { mobile = normalizeMobile(input.mobile); } catch { return json({ error: "کد یا شماره موبایل معتبر نیست." }, 400); }
