@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { normalizeMobile, safeCompareOtpHash } from "@/lib/auth/otp";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPassword, isPasswordPolicyValid } from "@/lib/auth/password";
 import { getTenantSecurityRoles, syncTenantSecurityUser } from "@/lib/tenant-security";
 
 export const runtime = "nodejs";
@@ -102,8 +102,8 @@ export async function POST(request: Request) {
       if (user && (user.DeletedAt || !Boolean(user.IsActive))) {
         await tx.rollback(); return json({ error: "حساب این شماره غیرفعال است؛ با مدیر سیستم تماس بگیرید." }, 403);
       }
-      if (!user?.PasswordHash && (typeof input.password !== "string" || input.password.length < 12 || input.password.length > 1024 || input.password !== input.confirmPassword)) {
-        await tx.rollback(); return json({ error: "برای حساب جدید، رمز عبور حداقل ۱۲ نویسه و تکرار صحیح آن الزامی است." }, 400);
+      if (!user?.PasswordHash && (typeof input.password !== "string" || !isPasswordPolicyValid(input.password) || input.password !== input.confirmPassword)) {
+        await tx.rollback(); return json({ error: "برای حساب جدید، رمز باید حداقل ۱۲ کاراکتر و شامل حرف انگلیسی، عدد و نماد (مانند @) باشد و تکرار آن صحیح باشد." }, 400);
       }
       const passwordHash = user?.PasswordHash ? String(user.PasswordHash) : await hashPassword(String(input.password));
       if (!user) {
