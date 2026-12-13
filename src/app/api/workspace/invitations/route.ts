@@ -77,7 +77,29 @@ export async function POST(request: Request) {
     const otp = generateOtp();
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const challengeExpiresAt = new Date(Date.now() + OTP_TTL_SECONDS * 1000);
-    const origin = new URL(request.url).origin;
+    const configuredPublicOrigin = process.env.MANAGER_PUBLIC_URL?.trim();
+    let origin: string;
+    try {
+      const publicUrl = new URL(
+        configuredPublicOrigin || (process.env.NODE_ENV !== "production" ? request.url : ""),
+      );
+      const hostname = publicUrl.hostname.toLowerCase();
+      const isInternalHost =
+        hostname === "localhost" ||
+        hostname === "0.0.0.0" ||
+        hostname === "::1" ||
+        hostname === "127.0.0.1" ||
+        hostname.startsWith("127.");
+      if (
+        (process.env.NODE_ENV === "production" && publicUrl.protocol !== "https:") ||
+        (process.env.NODE_ENV === "production" && isInternalHost)
+      ) {
+        throw new Error("MANAGER_PUBLIC_URL must be a public HTTPS origin.");
+      }
+      origin = publicUrl.origin;
+    } catch {
+      return json({ error: "آدرس عمومی و امن سامانه مدیریت تنظیم نشده است." }, 503);
+    }
     const inviteUrl = `${origin}/join/${token}`;
     const ip = getLoginClientIp(request);
     const ipHash = ip ? digest(ip) : null;
