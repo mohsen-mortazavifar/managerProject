@@ -9,6 +9,7 @@ type Member = { tenantUserId:string; userId:string; fullName:string; mobile:stri
 type Subscription = { subscriptionId:string; status:string; startsAt:string; endsAt:string; price:number; planName:string; durationDays:number };
 type Db = { tenantDatabaseId:string; databaseName:string; serverName:string; schemaVersion:string; isActive:boolean; createdAt:string; updatedAt:string|null; provisioningStatus:string; lastErrorCode:string; correlationId:string; provisioningUpdatedAt:string|null };
 type Payment = { paymentTransactionId:string; subscriptionId:string; amount:number; status:string; gateway:string; gatewayTransactionId:string; paidAt:string|null; createdAt:string };
+type TrialPlan = { subscriptionPlanId:string; name:string; durationDays:number; maxUsers:number; maxBranches:number; maxSmsPerMonth:number; isTrial:boolean; isActive:boolean };
 type Overview = { tenant:Tenant; users:Member[]; subscriptions:Subscription[]; databases:Db[]; payments:Payment[] };
 const date=(v:string|null|undefined)=>v?new Date(v).toLocaleString("fa-IR"):"—";
 const statusLabel:Record<string,string>={Active:"فعال",Suspended:"معلق",Pending:"در انتظار راه‌اندازی",Expired:"منقضی",Reserved:"رزرو",PendingPayment:"در انتظار پرداخت",PendingApproval:"در انتظار تأیید",Cancelled:"لغوشده",Paid:"پرداخت‌شده",Failed:"ناموفق",Refunded:"بازپرداخت‌شده",Unknown:"نامشخص",Succeeded:"موفق",Completed:"تکمیل‌شده"};
@@ -17,11 +18,11 @@ const money=(n:number)=>new Intl.NumberFormat("fa-IR").format(n)+" تومان";
 export default function TenantDetailPage(){
  const router=useRouter(); const params=useParams<{tenantId:string}>(); const tenantId=params.tenantId;
  const [data,setData]=useState<Overview|null>(null);
- const [loading,setLoading]=useState(true); const [busy,setBusy]=useState(false); const [capacityBusy,setCapacityBusy]=useState(false); const [extraUsersDraft,setExtraUsersDraft]=useState("0"); const [error,setError]=useState(""); const [notice,setNotice]=useState("");
+ const [loading,setLoading]=useState(true); const [busy,setBusy]=useState(false); const [capacityBusy,setCapacityBusy]=useState(false); const [extraUsersDraft,setExtraUsersDraft]=useState("0"); const [trialPlans,setTrialPlans]=useState<TrialPlan[]>([]); const [selectedTrialPlanId,setSelectedTrialPlanId]=useState(""); const [trialBusy,setTrialBusy]=useState(false); const [error,setError]=useState(""); const [notice,setNotice]=useState("");
  const load=useCallback(async()=>{const accessToken=sessionStorage.getItem("repairMasterAccessToken")??"";if(!accessToken){router.replace("/login");return}try{
-   const r=await fetch("/api/tenants/"+encodeURIComponent(tenantId)+"/overview",{headers:{Authorization:"Bearer "+accessToken},cache:"no-store"});
-   const d=await r.json(); if(r.status===401||r.status===403){sessionStorage.removeItem("repairMasterAccessToken");router.replace("/login");return}
-   if(!r.ok)throw new Error(d.error||"دریافت اطلاعات ناموفق بود.");setData(d);setExtraUsersDraft(String(d.tenant.extraUsers??0));setError("");
+   const [r,plansResponse]=await Promise.all([fetch("/api/tenants/"+encodeURIComponent(tenantId)+"/overview",{headers:{Authorization:"Bearer "+accessToken},cache:"no-store"}),fetch("/api/plans?status=active",{headers:{Authorization:"Bearer "+accessToken},cache:"no-store"})]);
+   const [d,plansData]=await Promise.all([r.json(),plansResponse.json()]); if([r.status,plansResponse.status].some(s=>s===401||s===403)){sessionStorage.removeItem("repairMasterAccessToken");router.replace("/login");return}
+   if(!r.ok)throw new Error(d.error||"دریافت اطلاعات ناموفق بود.");if(!plansResponse.ok)throw new Error(plansData.error||"دریافت پلن‌های آزمایشی ممکن نشد.");setData(d);setExtraUsersDraft(String(d.tenant.extraUsers??0));const trials=(plansData.plans||[]).filter((x:TrialPlan)=>x.isTrial&&x.isActive);setTrialPlans(trials);setSelectedTrialPlanId(current=>trials.some((x:TrialPlan)=>x.subscriptionPlanId===current)?current:trials[0]?.subscriptionPlanId||"");setError("");
   }catch(e){setError(e instanceof Error?e.message:"ارتباط با سرور برقرار نشد.")}finally{setLoading(false)}},[tenantId,router]);
  useEffect(()=>{const id=window.setTimeout(()=>{void load()},0);return()=>window.clearTimeout(id)},[load]);
  async function changeStatus(status:"Active"|"Suspended"){
@@ -46,6 +47,20 @@ export default function TenantDetailPage(){
    const d=await r.json();if(!r.ok)throw new Error(d.error||"ذخیره ظرفیت اضافه انجام نشد.");
    setNotice("ظرفیت اضافه کسب‌وکار به‌روزرسانی شد.");await load();
   }catch(e){setError(e instanceof Error?e.message:"ذخیره ظرفیت ناموفق بود")}finally{setCapacityBusy(false)}
+ }
+ async function assignTrialPlan(){
+  if(!selectedTrialPlanId||!data)return;
+  const selected=trialPlans.find(x=>x.subscriptionPlanId===selectedTrialPlanId);
+  if(!selected){setError("پلن آزمایشی انتخاب‌شده معتبر نیست.");return}
+  if(!window.confirm("پلن آزمایشی «"+selected.name+"» به مدت "+selected.durationDays+" روز به کسب‌وکار «"+data.tenant.name+"» اختصاص داده شود؟"))return;
+  const accessToken=sessionStorage.getItem("repairMasterAccessToken")??"";if(!accessToken){router.replace("/login");return}
+  setTrialBusy(true);setError("");setNotice("");
+  try{
+   const r=await fetch("/api/tenants/"+encodeURIComponent(tenantId)+"/trial-subscription",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},body:JSON.stringify({subscriptionPlanId:selectedTrialPlanId})});
+   const d=await r.json();if(!r.ok)throw new Error(d.error||"اختصاص پلن آزمایشی انجام نشد.");
+   setNotice(d.subscription?.status==="Reserved"?"پلن آزمایشی ثبت و پس از پایان اشتراک فعال فعلی به‌صورت خودکار فعال می‌شود.":"پلن آزمایشی با موفقیت به کسب‌وکار اختصاص یافت.");
+   await load();
+  }catch(e){setError(e instanceof Error?e.message:"اختصاص پلن آزمایشی ناموفق بود.")}finally{setTrialBusy(false)}
  }
  async function logout(){const accessToken=sessionStorage.getItem("repairMasterAccessToken")??"";try{if(accessToken)await fetch("/api/auth/logout",{method:"POST",headers:{Authorization:"Bearer "+accessToken}})}catch{}finally{sessionStorage.removeItem("repairMasterAccessToken");router.replace("/login")}}
  return <main className="tenant-page" dir="rtl"><header className="tenant-topbar">
@@ -85,7 +100,9 @@ export default function TenantDetailPage(){
    <tr><th>آخرین بروزرسانی</th><td>{date(data.tenant.updatedAt)}</td><th>وضعیت</th><td>{statusLabel[data.tenant.status]||data.tenant.status}</td></tr>
   </tbody></table></section>
   <h2 className="subscription-section-title">کاربران <span className="users-count">{data.users.length} نفر</span></h2><section className="tenant-table-wrap"><table className="tenant-table"><thead><tr><th>نام</th><th>تماس</th><th>نقش</th><th>عضویت</th><th>وضعیت</th></tr></thead><tbody>{data.users.map(u=><tr key={u.tenantUserId}><td><strong>{u.fullName}</strong><small>{u.email||"—"} · شناسه {u.userId}</small></td><td>{u.mobile||"—"}</td><td>{u.isOwner?"مالک":u.roles.map(r=>statusLabel[r]||r).join("، ")||"—"}</td><td>{date(u.joinedAt)}</td><td><span className={"tenant-status "+(u.isActive?"is-active":"is-suspended")}>{u.isActive?"فعال":"غیرفعال"}</span></td></tr>)}</tbody></table>{data.users.length===0&&<div className="tenant-state">کاربری برای این کسب‌وکار ثبت نشده است.</div>}</section>
-  <h2 className="subscription-section-title">اشتراک‌ها</h2><section className="tenant-table-wrap"><table className="tenant-table"><thead><tr><th>پلن</th><th>وضعیت</th><th>مبلغ</th><th>شروع</th><th>پایان</th></tr></thead><tbody>{data.subscriptions.map(s=><tr key={s.subscriptionId}><td><strong>{s.planName}</strong><small>#{s.subscriptionId} · {s.durationDays} روز</small></td><td>{statusLabel[s.status]||s.status}</td><td>{money(s.price)}</td><td>{date(s.startsAt)}</td><td>{date(s.endsAt)}</td></tr>)}</tbody></table>{data.subscriptions.length===0&&<div className="tenant-state">اشتراکی ثبت نشده است.</div>}</section>
+  <h2 className="subscription-section-title">اشتراک‌ها</h2><section className="tenant-table-wrap"><table className="tenant-table"><thead><tr><th>پلن</th><th>وضعیت</th><th>مبلغ</th><th>شروع</th><th>پایان</th></tr></thead><tbody>{data.subscriptions.map(s=><tr key={s.subscriptionId}><td><strong>{s.planName}</strong><small>#{s.subscriptionId} · {s.durationDays} روز</small></td><td>{statusLabel[s.status]||s.status}</td><td>{money(s.price)}</td><td>{date(s.startsAt)}</td><td>{date(s.endsAt)}</td></tr>)}</tbody></table>{data.subscriptions.length===0&&<div className="tenant-state">اشتراکی ثبت نشده است.</div>}
+   <div style={{display:"flex",alignItems:"end",gap:12,flexWrap:"wrap",padding:16,borderTop:"1px solid var(--border,#e5e7eb)"}}><label style={{display:"grid",gap:6,minWidth:240,flex:"1 1 240px"}}>اختصاص پلن آزمایشی به کسب‌وکار<select value={selectedTrialPlanId} onChange={e=>setSelectedTrialPlanId(e.target.value)} disabled={trialPlans.length===0||trialBusy} style={{minHeight:42,padding:"8px 12px",border:"1px solid #cbd5e1",borderRadius:8,background:"white"}}><option value="">انتخاب پلن آزمایشی</option>{trialPlans.map(plan=><option key={plan.subscriptionPlanId} value={plan.subscriptionPlanId}>{plan.name} · {plan.durationDays} روز · {plan.maxUsers} کاربر</option>)}</select></label><button className="tenant-primary" disabled={!selectedTrialPlanId||trialBusy||loading} onClick={()=>void assignTrialPlan()}>{trialBusy?"در حال اختصاص...":"اختصاص پلن آزمایشی"}</button></div>{trialPlans.length===0&&<p className="tenant-note" style={{padding:"0 16px 12px"}}>پلن آزمایشی فعال تعریف نشده است. ابتدا از بخش مدیریت پلن‌ها یک پلن آزمایشی فعال ایجاد کنید.</p>}
+  </section>
   <h2 className="subscription-section-title">دیتابیس مرتبط</h2><section className="tenant-table-wrap"><table className="tenant-table"><thead><tr><th>نام دیتابیس</th><th>سرور</th><th>نسخه Schema</th><th>وضعیت</th><th>Provisioning</th><th>آخرین رویداد</th></tr></thead><tbody>{data.databases.map(d=><tr key={d.tenantDatabaseId}><td dir="ltr">{d.databaseName}</td><td>{d.serverName||"—"}</td><td>{d.schemaVersion||"نامشخص"}</td><td><span className={"tenant-status "+(d.isActive?"is-active":"is-suspended")}>{d.isActive?"فعال":"غیرفعال"}</span></td><td>{statusLabel[d.provisioningStatus]||d.provisioningStatus}{d.lastErrorCode&&<small>{d.lastErrorCode}</small>}</td><td>{date(d.provisioningUpdatedAt)}</td></tr>)}</tbody></table>{data.databases.length===0&&<div className="tenant-state">دیتابیسی برای این کسب‌وکار ثبت نشده است.</div>}</section>
   <h2 className="subscription-section-title">آخرین پرداخت‌ها</h2><section className="tenant-table-wrap"><table className="tenant-table"><thead><tr><th>شناسه</th><th>مبلغ</th><th>وضعیت</th><th>درگاه</th><th>تاریخ</th></tr></thead><tbody>{data.payments.map(p=><tr key={p.paymentTransactionId}><td>#{p.paymentTransactionId}</td><td>{money(p.amount)}</td><td>{statusLabel[p.status]||p.status}</td><td>{p.gateway}</td><td>{date(p.paidAt||p.createdAt)}</td></tr>)}</tbody></table>{data.payments.length===0&&<div className="tenant-state">پرداختی ثبت نشده است.</div>}</section>
   <p className="tenant-note">تعلیق کسب‌وکار، وضعیت آن را تغییر می‌دهد و مسیرهای عملیاتی کاربران را مسدود می‌کند؛ اطلاعات، کاربران و سوابق مالی حذف نمی‌شوند.</p>
