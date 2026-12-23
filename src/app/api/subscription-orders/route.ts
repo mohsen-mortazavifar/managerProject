@@ -79,7 +79,7 @@ export async function POST(request:Request){
      WHERE s.TenantId=@tenantId AND s.Status=N'PendingApproval'
    ) THROW 51008,'PENDING_SUBSCRIPTION_EXISTS',1;
    SELECT @Price=CASE WHEN IsTrial=1 THEN 0 ELSE ROUND(Price*(1-DiscountPercent/100.0),2) END,@DurationDays=DurationDays,@IsTrial=IsTrial,@DiscountPercent=DiscountPercent FROM dbo.SubscriptionPlans WITH (UPDLOCK,HOLDLOCK)
-   WHERE SubscriptionPlanId=@planId AND IsActive=1;
+   WHERE SubscriptionPlanId=@planId AND IsActive=1 AND IsTrial=0;
    IF @Price IS NULL THROW 51001,'PLAN_NOT_AVAILABLE',1;
    IF @IsTrial=0 AND @Price<=0 THROW 51007,'ZERO_PRICE_PLAN_MUST_BE_TRIAL',1;
    IF @IsTrial=1
