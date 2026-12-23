@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { requireAuth, type AuthGuardResult } from "@/lib/auth/guard";
-export type SystemPermissionCode = "dashboard.view"|"tenants.view"|"tenants.update"|"tenants.suspend"|"subscriptions.view"|"subscriptions.manage"|"payments.view"|"payments.manage"|"databases.view"|"databases.diagnostics"|"events.view"|"pricing.view"|"customers.followup"|"marketing.manage"|"tickets.view"|"tickets.create"|"tickets.assign"|"tickets.resolve"|"system.users.manage"|"system.roles.manage"|"system.permissions.manage";
+export type SystemPermissionCode = "dashboard.view"|"tenants.view"|"tenants.update"|"tenants.suspend"|"subscriptions.view"|"subscriptions.manage"|"payments.view"|"payments.manage"|"databases.view"|"databases.diagnostics"|"events.view"|"pricing.view"|"customers.followup"|"marketing.manage"|"tickets.view"|"tickets.create"|"tickets.assign"|"tickets.resolve"|"system.users.manage"|"system.roles.manage"|"system.permissions.manage"|"repair.catalog.manage";
 export type SystemPermissionResult = {ok:true;user:Extract<AuthGuardResult,{ok:true}>["user"]}|{ok:false;response:NextResponse};
 export async function requireSystemPermission(request:Request,permission:SystemPermissionCode):Promise<SystemPermissionResult>{
  const auth=await requireAuth(request);if(!auth.ok)return{ok:false,response:auth.response};
