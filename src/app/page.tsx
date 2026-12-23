@@ -22,6 +22,7 @@ import {
   ShoppingCart,
   Users,
   Wallet,
+  Wrench,
   ShieldAlert,
   X,
 } from "lucide-react";
@@ -40,6 +41,7 @@ const navigation = [
   { label: "گزارش قیمت‌گذاری", icon: CreditCard },
   { label: "کیف پول پیامک", icon: Wallet },
   { label: "تطبیق ارسال پیامک", icon: ShieldAlert },
+  { label: "کاتالوگ تعمیرات", icon: Wrench },
   { label: "سلامت سامانه", icon: Activity },
 ];
 
@@ -89,6 +91,13 @@ const workItems = [
     icon: Wallet,
     tag: "SMS Wallet & Billing",
     href: "/admin/sms-wallet",
+  },
+  {
+    title: "کاتالوگ تعمیرات",
+    description: "مدیریت سراسری متعلقات و ایرادات انواع دستگاه در فرم پذیرش",
+    icon: Wrench,
+    tag: "Repair Catalog",
+    href: "/repair-catalog",
   },
   {
     title: "تطبیق ارسال پیامک",
@@ -196,6 +205,7 @@ export default function Home() {
                   if (item.label === "گزارش قیمت‌گذاری") { router.push("/pricing-history"); setMenuOpen(false); return; }
                   if (item.label === "کیف پول پیامک") { router.push("/admin/sms-wallet"); setMenuOpen(false); return; }
                   if (item.label === "تطبیق ارسال پیامک") { router.push("/admin/sms-reconciliation"); setMenuOpen(false); return; }
+                  if (item.label === "کاتالوگ تعمیرات") { router.push("/repair-catalog"); setMenuOpen(false); return; }
                   if (item.label === "بررسی پرداخت‌ها") { router.push("/payments"); setMenuOpen(false); return; }
                   if (item.label === "سفارش پلن") { router.push("/subscription"); setMenuOpen(false); return; }
                   if (item.label === "سلامت سامانه") { router.push("/health"); setMenuOpen(false); return; }
