@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
   }
 
   if ((kind === "faults" || kind === "accessories") && !parseId(deviceTypeId)) {
-    return json({ error: "برای دریافت خرابی‌های پیشنهادی، نوع دستگاه معتبر الزامی است." }, 400);
+    return json({ error: "برای دریافت این فهرست، انتخاب نوع دستگاه معتبر الزامی است." }, 400);
   }
 
   try {
