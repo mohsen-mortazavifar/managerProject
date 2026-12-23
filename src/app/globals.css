@@ -463,3 +463,27 @@ a { color: inherit; text-decoration: none; }
  .repair-catalog-item{align-items:flex-start;flex-direction:column;gap:11px;padding:12px}.repair-catalog-actions{width:100%}.repair-catalog-actions button{flex:1;min-height:38px}
  .tenant-modal-backdrop{align-items:end;padding:0}.tenant-modal{width:100%;max-height:88dvh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
 }
+
+/* Subscription workspace: avoid horizontal overflow and use readable order cards on phones */
+.subscription-orders-mobile{display:none}
+.subscription-order-card{display:grid;gap:12px;padding:13px;border:1px solid #e7ebf2;border-radius:12px;background:#fff}
+.subscription-order-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.subscription-order-card-head strong{font-size:13px;color:#2d3a52}
+.subscription-order-meta{display:grid;grid-template-columns:1fr auto;gap:7px 12px;padding:10px;border-radius:9px;background:#f8fafc;font-size:10px}
+.subscription-order-meta span{color:#8792a5}.subscription-order-meta strong{color:#3d4a62;font-size:11px;text-align:left}
+.subscription-order-payment{font-size:11px;color:#66738a}.subscription-order-payment>strong{color:#34415a}
+.subscription-order-upload{display:grid;gap:9px;margin-top:10px}.subscription-order-upload label{display:grid;gap:6px;color:#647188;font-size:10px}.subscription-order-upload input{width:100%;min-width:0;padding:9px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;font-size:11px}
+.subscription-order-upload .tenant-primary{min-height:39px;width:100%;justify-content:center}
+.subscription-order-delete{min-height:37px;padding:0 12px;border:1px solid #f0d7d7;border-radius:8px;background:#fff;color:#ad3b3b;font-size:11px;font-weight:700}
+@media(max-width:700px){
+ .tenant-page{overflow-x:hidden}.tenant-content{padding:16px 12px 24px}
+ .tenant-heading{flex-wrap:wrap;gap:8px;margin-bottom:16px}.tenant-heading .tenant-refresh,.tenant-heading .tenant-primary{min-height:34px;padding:0 9px;font-size:10px}
+ .subscription-section-title{margin:18px 0 10px!important;font-size:14px!important}
+ .subscription-plan-grid{grid-template-columns:1fr!important;gap:10px!important}
+ .subscription-plan-card{padding:13px!important;border-radius:12px!important}
+ .subscription-plan-card h3{font-size:14px!important}.subscription-plan-card p{font-size:10px!important;line-height:1.7}
+ .subscription-price{font-size:17px!important}.subscription-plan-card ul{display:flex;flex-wrap:wrap;gap:6px 12px;margin:9px 0!important;padding:0!important}
+ .subscription-plan-card li{font-size:10px!important}
+ .subscription-plan-card .tenant-primary{width:100%;min-height:39px}
+ .subscription-orders-mobile{display:grid;gap:9px}.subscription-orders-desktop{display:none}
+ .tenant-topbar{position:sticky;top:0;z-index:20}
+}
