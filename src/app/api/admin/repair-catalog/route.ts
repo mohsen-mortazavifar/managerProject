@@ -9,24 +9,34 @@ const noStore = { "Cache-Control": "no-store" };
 const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status, headers: noStore });
 const validId = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
 const textValue = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
+const parseAccessoryScope = (value: unknown): number | null | undefined => {
+  if (value === null) return null;
+  const parsed = Number(value);
+  return validId(parsed) ? parsed : undefined;
+};
 
 export async function GET(request: Request) {
   const auth = await requireSystemPermission(request, "repair.catalog.manage");
   if (!auth.ok) return auth.response;
   const url = new URL(request.url);
   const rawTypeId = url.searchParams.get("deviceTypeId");
-  const deviceTypeId = rawTypeId && /^\d{1,10}$/.test(rawTypeId) ? Number(rawTypeId) : 0;
+  const globalOnly = rawTypeId === "global";
+  const parsedTypeId = rawTypeId && /^\\d{1,10}$/.test(rawTypeId) ? Number(rawTypeId) : null;
+  const deviceTypeId = parsedTypeId && validId(parsedTypeId) ? parsedTypeId : null;
   try {
     const pool = await getSqlPool();
     const [types, accessories, faults] = await Promise.all([
       pool.request().query("SELECT DeviceTypeId id,Name name,SortOrder sortOrder,IsActive isActive FROM dbo.RepairDeviceTypes ORDER BY SortOrder,Name;"),
-      pool.request().input("DeviceTypeId", sql.Int, deviceTypeId || null).query(`
-        SELECT a.AccessoryId id,a.DeviceTypeId deviceTypeId,t.Name deviceTypeName,a.Name name,a.Description description,
+      pool.request().input("DeviceTypeId", sql.Int, deviceTypeId).input("GlobalOnly", sql.Bit, globalOnly).query(`
+        SELECT a.AccessoryId id,a.DeviceTypeId deviceTypeId,
+          COALESCE(t.Name,N'عمومی') deviceTypeName,a.Name name,a.Description description,
           a.SortOrder sortOrder,a.IsActive isActive
-        FROM dbo.RepairDeviceAccessories a JOIN dbo.RepairDeviceTypes t ON t.DeviceTypeId=a.DeviceTypeId
-        WHERE (@DeviceTypeId IS NULL OR a.DeviceTypeId=@DeviceTypeId)
-        ORDER BY t.SortOrder,a.SortOrder,a.Name;`),
-      pool.request().input("DeviceTypeId", sql.Int, deviceTypeId || null).query(`
+        FROM dbo.RepairDeviceAccessories a
+        LEFT JOIN dbo.RepairDeviceTypes t ON t.DeviceTypeId=a.DeviceTypeId
+        WHERE (@GlobalOnly=1 AND a.DeviceTypeId IS NULL)
+           OR (@GlobalOnly=0 AND (@DeviceTypeId IS NULL OR a.DeviceTypeId=@DeviceTypeId OR a.DeviceTypeId IS NULL))
+        ORDER BY CASE WHEN a.DeviceTypeId IS NULL THEN 0 ELSE 1 END,t.SortOrder,a.SortOrder,a.Name;`),
+      pool.request().input("DeviceTypeId", sql.Int, globalOnly ? -1 : deviceTypeId).query(`
         SELECT f.FaultId id,f.Code code,f.Title title,f.Description description,f.Category category,
           m.DeviceTypeId deviceTypeId,t.Name deviceTypeName,m.SortOrder sortOrder,
           CONVERT(bit,CASE WHEN m.IsActive=1 AND f.IsActive=1 THEN 1 ELSE 0 END) isActive
@@ -37,7 +47,7 @@ export async function GET(request: Request) {
     ]);
     return NextResponse.json({
       types: types.recordset.map(x=>({id:Number(x.id),name:String(x.name),sortOrder:Number(x.sortOrder),isActive:Boolean(x.isActive)})),
-      accessories: accessories.recordset.map(x=>({id:Number(x.id),deviceTypeId:Number(x.deviceTypeId),deviceTypeName:String(x.deviceTypeName),name:String(x.name),description:x.description==null?"":String(x.description),sortOrder:Number(x.sortOrder),isActive:Boolean(x.isActive)})),
+      accessories: accessories.recordset.map(x=>({id:Number(x.id),deviceTypeId:x.deviceTypeId==null?null:Number(x.deviceTypeId),deviceTypeName:String(x.deviceTypeName),name:String(x.name),description:x.description==null?"":String(x.description),sortOrder:Number(x.sortOrder),isActive:Boolean(x.isActive)})),
       faults: faults.recordset.map(x=>({id:Number(x.id),code:String(x.code),title:String(x.title),description:x.description==null?"":String(x.description),category:x.category==null?"":String(x.category),deviceTypeId:Number(x.deviceTypeId),deviceTypeName:String(x.deviceTypeName),sortOrder:Number(x.sortOrder),isActive:Boolean(x.isActive)}))
     }, {headers:noStore});
   } catch (error) {
@@ -51,15 +61,19 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   let body: any; try { body = await request.json(); } catch { return fail("بدنه درخواست معتبر نیست."); }
   const kind = body?.kind as Kind;
-  const deviceTypeId = Number(body?.deviceTypeId);
+  const deviceTypeId = parseAccessoryScope(body?.deviceTypeId);
   const name = textValue(body?.name,160);
   const description = textValue(body?.description,500);
   const sortOrder = Number.isInteger(Number(body?.sortOrder)) ? Number(body.sortOrder) : 0;
-  if (!["accessories","faults"].includes(kind) || !validId(deviceTypeId) || !name) return fail("نوع دستگاه و عنوان معتبر الزامی است.");
+  if (!["accessories","faults"].includes(kind) || deviceTypeId === undefined || (kind === "faults" && !validId(deviceTypeId)) || !name) {
+    return fail("عنوان و دامنه استفاده معتبر الزامی است.");
+  }
   const pool = await getSqlPool();
   try {
-    const type = await pool.request().input("id",sql.Int,deviceTypeId).query("SELECT 1 FROM dbo.RepairDeviceTypes WHERE DeviceTypeId=@id;");
-    if (!type.recordset.length) return fail("نوع دستگاه پیدا نشد.",404);
+    if (deviceTypeId !== null) {
+      const type = await pool.request().input("id",sql.Int,deviceTypeId).query("SELECT 1 FROM dbo.RepairDeviceTypes WHERE DeviceTypeId=@id;");
+      if (!type.recordset.length) return fail("نوع دستگاه پیدا نشد.",404);
+    }
     if (kind === "accessories") {
       const result = await pool.request().input("type",sql.Int,deviceTypeId).input("name",sql.NVarChar(160),name)
         .input("description",sql.NVarChar(500),description||null).input("sort",sql.Int,sortOrder)
@@ -92,17 +106,18 @@ export async function PATCH(request: Request) {
   const auth = await requireSystemPermission(request, "repair.catalog.manage");
   if (!auth.ok) return auth.response;
   let body: any; try { body = await request.json(); } catch { return fail("بدنه درخواست معتبر نیست."); }
-  const kind = body?.kind as Kind, id = Number(body?.id), deviceTypeId = Number(body?.deviceTypeId);
+  const kind = body?.kind as Kind, id = Number(body?.id), deviceTypeId = parseAccessoryScope(body?.deviceTypeId);
   const name = textValue(body?.name,160), description = textValue(body?.description,500);
   const sortOrder = Number.isInteger(Number(body?.sortOrder)) ? Number(body.sortOrder) : 0;
-  if (!["accessories","faults"].includes(kind) || !validId(id) || !validId(deviceTypeId) || !name) return fail("اطلاعات ویرایش معتبر نیست.");
+  if (!["accessories","faults"].includes(kind) || !validId(id) || deviceTypeId === undefined ||
+      (kind === "faults" && !validId(deviceTypeId)) || !name) return fail("اطلاعات ویرایش معتبر نیست.");
   try {
     const pool = await getSqlPool();
     if (kind === "accessories") {
       const result = await pool.request().input("id",sql.Int,id).input("type",sql.Int,deviceTypeId).input("name",sql.NVarChar(160),name)
         .input("description",sql.NVarChar(500),description||null).input("sort",sql.Int,sortOrder)
         .query(`UPDATE dbo.RepairDeviceAccessories SET Name=@name,Description=@description,SortOrder=@sort,UpdatedAt=SYSUTCDATETIME()
-          WHERE AccessoryId=@id AND DeviceTypeId=@type; SELECT @@ROWCOUNT affected;`);
+          WHERE AccessoryId=@id AND ((DeviceTypeId=@type) OR (DeviceTypeId IS NULL AND @type IS NULL)); SELECT @@ROWCOUNT affected;`);
       if (!Number(result.recordset[0]?.affected)) return fail("متعلق پیدا نشد.",404);
     } else {
       const code=textValue(body?.code,50),category=textValue(body?.category,100);
@@ -127,12 +142,12 @@ export async function DELETE(request: Request) {
   const auth = await requireSystemPermission(request, "repair.catalog.manage");
   if (!auth.ok) return auth.response;
   let body:any;try{body=await request.json()}catch{return fail("بدنه درخواست معتبر نیست.")}
-  const kind=body?.kind as Kind,id=Number(body?.id),deviceTypeId=Number(body?.deviceTypeId);
-  if(!["accessories","faults"].includes(kind)||!validId(id)||!validId(deviceTypeId))return fail("شناسه مورد معتبر نیست.");
+  const kind=body?.kind as Kind,id=Number(body?.id),deviceTypeId=parseAccessoryScope(body?.deviceTypeId);
+  if(!["accessories","faults"].includes(kind)||!validId(id)||deviceTypeId===undefined||(kind==="faults"&&!validId(deviceTypeId)))return fail("شناسه مورد معتبر نیست.");
   try{
     const pool=await getSqlPool();
     const result=kind==="accessories"
-      ? await pool.request().input("id",sql.Int,id).input("type",sql.Int,deviceTypeId).query("UPDATE dbo.RepairDeviceAccessories SET IsActive=0,UpdatedAt=SYSUTCDATETIME() WHERE AccessoryId=@id AND DeviceTypeId=@type; SELECT @@ROWCOUNT affected;")
+      ? await pool.request().input("id",sql.Int,id).input("type",sql.Int,deviceTypeId).query("UPDATE dbo.RepairDeviceAccessories SET IsActive=0,UpdatedAt=SYSUTCDATETIME() WHERE AccessoryId=@id AND ((DeviceTypeId=@type) OR (DeviceTypeId IS NULL AND @type IS NULL)); SELECT @@ROWCOUNT affected;")
       : await pool.request().input("id",sql.Int,id).input("type",sql.Int,deviceTypeId).query("UPDATE dbo.RepairDeviceFaultTemplates SET IsActive=0 WHERE FaultId=@id AND DeviceTypeId=@type; SELECT @@ROWCOUNT affected;");
     if(!Number(result.recordset[0]?.affected))return fail("مورد پیدا نشد.",404);
     return NextResponse.json({message:"مورد غیرفعال شد."},{headers:noStore});
