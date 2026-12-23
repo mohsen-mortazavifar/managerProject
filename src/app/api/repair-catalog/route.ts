@@ -4,7 +4,7 @@ import { getSqlPool, sql } from "@/lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type CatalogKind = "types" | "brands" | "models" | "colors" | "faults";
+type CatalogKind = "types" | "brands" | "models" | "colors" | "faults" | "accessories";
 
 function json(body: object, status = 200) {
   return NextResponse.json(body, {
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const kind = params.get("kind") as CatalogKind | null;
   const search = (params.get("q") ?? "").trim().slice(0, 100);
-  if (!kind || !["types", "brands", "models", "colors", "faults"].includes(kind)) {
+  if (!kind || !["types", "brands", "models", "colors", "faults", "accessories"].includes(kind)) {
     return json({ error: "پارامتر kind نامعتبر است." }, 400);
   }
 
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     return json({ error: "برای دریافت مدل، نوع دستگاه و برند باید مشخص شوند." }, 400);
   }
 
-  if (kind === "faults" && !parseId(deviceTypeId)) {
+  if ((kind === "faults" || kind === "accessories") && !parseId(deviceTypeId)) {
     return json({ error: "برای دریافت خرابی‌های پیشنهادی، نوع دستگاه معتبر الزامی است." }, 400);
   }
 
@@ -78,6 +78,17 @@ export async function GET(request: NextRequest) {
             SELECT TOP (100) ModelId AS Id, Name
             FROM dbo.RepairDeviceModels
             WHERE IsActive=1 AND DeviceTypeId=@DeviceTypeId AND BrandId=@BrandId
+              AND (@Search IS NULL OR Name LIKE @Search)
+            ORDER BY SortOrder, Name;
+          `);
+        break;
+      case "accessories":
+        result = await query
+          .input("DeviceTypeId", sql.Int, parseId(deviceTypeId))
+          .query(`
+            SELECT TOP (150) AccessoryId AS Id, Name
+            FROM dbo.RepairDeviceAccessories
+            WHERE DeviceTypeId=@DeviceTypeId AND IsActive=1
               AND (@Search IS NULL OR Name LIKE @Search)
             ORDER BY SortOrder, Name;
           `);
