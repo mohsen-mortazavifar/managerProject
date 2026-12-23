@@ -88,9 +88,10 @@ export async function GET(request: NextRequest) {
           .query(`
             SELECT TOP (150) AccessoryId AS Id, Name
             FROM dbo.RepairDeviceAccessories
-            WHERE DeviceTypeId=@DeviceTypeId AND IsActive=1
+            WHERE IsActive=1
+              AND (DeviceTypeId IS NULL OR DeviceTypeId=@DeviceTypeId)
               AND (@Search IS NULL OR Name LIKE @Search)
-            ORDER BY SortOrder, Name;
+            ORDER BY CASE WHEN DeviceTypeId IS NULL THEN 0 ELSE 1 END, SortOrder, Name;
           `);
         break;
       case "faults":
