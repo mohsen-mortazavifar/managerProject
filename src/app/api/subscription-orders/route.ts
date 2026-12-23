@@ -63,7 +63,17 @@ export async function POST(request:Request){
   const result=await pool.request().input("tenantId",sql.BigInt,tenant.TenantId).input("planId",sql.BigInt,planId).input("userId",sql.BigInt,auth.user.userId).query(`
    SET XACT_ABORT ON;
    BEGIN TRANSACTION;
-   DECLARE @Price DECIMAL(18,2),@DurationDays INT,@IsTrial BIT,@DiscountPercent DECIMAL(5,2),@SubscriptionId BIGINT,@PaymentTransactionId BIGINT,@TrialRequestId BIGINT,@HasActive BIT,@HasReserved BIT;
+   DECLARE @Price DECIMAL(18,2),@DurationDays INT,@IsTrial BIT,@DiscountPercent DECIMAL(5,2),@SubscriptionId BIGINT,@PaymentTransactionId BIGINT,@TrialRequestId BIGINT,@HasActive BIT,@HasReserved BIT,@LockedTenantId BIGINT;
+   -- Serialize all subscription-order changes for this tenant before checking pending orders.
+   SELECT @LockedTenantId=TenantId FROM dbo.Tenants WITH (UPDLOCK,HOLDLOCK) WHERE TenantId=@tenantId AND DeletedAt IS NULL;
+   IF @LockedTenantId IS NULL THROW 51009,'TENANT_NOT_AVAILABLE',1;
+   IF EXISTS (
+     SELECT 1
+     FROM dbo.Subscriptions s WITH (UPDLOCK,HOLDLOCK)
+     INNER JOIN dbo.PaymentTransactions pt WITH (UPDLOCK,HOLDLOCK) ON pt.SubscriptionId=s.SubscriptionId
+     WHERE s.TenantId=@tenantId AND s.Status=N'PendingPayment'
+       AND pt.Status=N'Pending' AND pt.Gateway=N'Manual'
+   ) THROW 51008,'PENDING_PAYMENT_EXISTS',1;
    SELECT @Price=CASE WHEN IsTrial=1 THEN 0 ELSE ROUND(Price*(1-DiscountPercent/100.0),2) END,@DurationDays=DurationDays,@IsTrial=IsTrial,@DiscountPercent=DiscountPercent FROM dbo.SubscriptionPlans WITH (UPDLOCK,HOLDLOCK)
    WHERE SubscriptionPlanId=@planId AND IsActive=1;
    IF @Price IS NULL THROW 51001,'PLAN_NOT_AVAILABLE',1;
@@ -99,5 +109,5 @@ export async function POST(request:Request){
   `);
   const row=result.recordset[0];
   return NextResponse.json({order:{subscriptionId:String(row.SubscriptionId),paymentTransactionId:row.PaymentTransactionId==null?null:String(row.PaymentTransactionId),amount:Number(row.Amount),status:String(row.Status)}},{status:201,headers:{"Cache-Control":"no-store"}});
- }catch(cause){const e=cause as {number?:number};if(e.number===51001)return fail("این پلن وجود ندارد یا برای سفارش جدید غیرفعال است.",409);if(e.number===51005)return fail("برای این کسب‌وکار از قبل یک اشتراک رزرو وجود دارد.",409);if(e.number===51006)return fail("پلن آزمایشی قبلاً برای این کسب‌وکار درخواست یا استفاده شده است.",409);if(e.number===51007)return fail("پلن صفر تومانی باید به‌عنوان پلن آزمایشی تعریف شود.",409);return fail("ثبت درخواست اشتراک انجام نشد. Migration جدید را اجرا و ساختار دیتابیس را بررسی کنید.",503);}
+ }catch(cause){const e=cause as {number?:number};if(e.number===51008)return fail("یک سفارش پرداخت‌نشده برای این کسب‌وکار وجود دارد. ابتدا همان سفارش را حذف کنید یا رسید آن را ارسال و پرداخت را تکمیل کنید.",409);if(e.number===51009)return fail("کسب‌وکار موردنظر در دسترس نیست.",404);if(e.number===51001)return fail("این پلن وجود ندارد یا برای سفارش جدید غیرفعال است.",409);if(e.number===51005)return fail("برای این کسب‌وکار از قبل یک اشتراک رزرو وجود دارد.",409);if(e.number===51006)return fail("پلن آزمایشی قبلاً برای این کسب‌وکار درخواست یا استفاده شده است.",409);if(e.number===51007)return fail("پلن صفر تومانی باید به‌عنوان پلن آزمایشی تعریف شود.",409);return fail("ثبت درخواست اشتراک انجام نشد. Migration جدید را اجرا و ساختار دیتابیس را بررسی کنید.",503);}
 }
