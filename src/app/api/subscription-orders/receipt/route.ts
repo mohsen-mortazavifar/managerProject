@@ -5,7 +5,6 @@ import { requireAuth } from "@/lib/auth/guard";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const MAX_BIGINT = 9223372036854775807n;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 function fail(message: string, status: number) {
   return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
@@ -22,14 +21,10 @@ export async function POST(request: Request) {
   const file = form.get("receipt");
   const noteValue = form.get("note");
   const note = typeof noteValue === "string" ? noteValue.trim() : "";
-  const amountValue = form.get("actualPaidAmount");
-  const validAmount = typeof amountValue === "string" && /^[1-9]\d{0,18}$/.test(amountValue)
-    && BigInt(amountValue) <= MAX_BIGINT;
   if (typeof paymentId !== "string" || !/^[1-9]\d{0,18}$/.test(paymentId)) return fail("شناسه پرداخت معتبر نیست.", 400);
   if (!(file instanceof File) || file.size === 0) return fail("فایل رسید را انتخاب کنید.", 400);
   if (file.size > MAX_FILE_SIZE) return fail("حجم رسید باید حداکثر ۵ مگابایت باشد.", 413);
   if (!ALLOWED_TYPES.has(file.type)) return fail("فرمت رسید باید JPG، PNG، WEBP یا PDF باشد.", 415);
-  if (!validAmount) return fail("مبلغ واریزشده باید عدد صحیح مثبت و در محدوده مجاز باشد.", 400);
   if (note.length > 500) return fail("توضیحات حداکثر ۵۰۰ کاراکتر است.", 400);
 
   try {
@@ -60,13 +55,12 @@ export async function POST(request: Request) {
       .input("fileName", sql.NVarChar(255), file.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 255))
       .input("contentType", sql.NVarChar(100), verifiedContentType)
       .input("note", sql.NVarChar(500), note || null)
-      .input("actualPaidAmount", sql.BigInt, amountValue)
       .query(`
         DECLARE @UpdatedPayments TABLE (PaymentTransactionId BIGINT);
 
         UPDATE pt
         SET
-          Amount = @actualPaidAmount,
+          Amount = s.PriceAtSubscription,
           ReceiptData = @data,
           ReceiptFileName = @fileName,
           ReceiptContentType = @contentType,
@@ -75,8 +69,10 @@ export async function POST(request: Request) {
         OUTPUT INSERTED.PaymentTransactionId
           INTO @UpdatedPayments (PaymentTransactionId)
         FROM dbo.PaymentTransactions AS pt
+        INNER JOIN dbo.Subscriptions AS s ON s.SubscriptionId = pt.SubscriptionId AND s.TenantId = pt.TenantId
         WHERE pt.PaymentTransactionId = @paymentId
           AND pt.TenantId = @tenantId
+          AND s.Status = N'PendingPayment'
           AND pt.Status = N'Pending'
           AND pt.Gateway = N'Manual';
 
