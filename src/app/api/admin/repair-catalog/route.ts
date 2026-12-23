@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const rawTypeId = url.searchParams.get("deviceTypeId");
   const globalOnly = rawTypeId === "global";
-  const parsedTypeId = rawTypeId && /^\\d{1,10}$/.test(rawTypeId) ? Number(rawTypeId) : null;
+  const parsedTypeId = rawTypeId && /^\d{1,10}$/.test(rawTypeId) ? Number(rawTypeId) : null;
   const deviceTypeId = parsedTypeId && validId(parsedTypeId) ? parsedTypeId : null;
   try {
     const pool = await getSqlPool();
