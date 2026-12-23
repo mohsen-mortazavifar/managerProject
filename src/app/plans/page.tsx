@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CreditCard, LogOut, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowRight, CreditCard, LogOut, Plus, RefreshCw, X, Pencil } from "lucide-react";
 
 type Plan = { subscriptionPlanId:string; name:string; description:string; price:number; discountPercent:number; effectivePrice:number; isTrial:boolean; durationDays:number; maxBranches:number; maxUsers:number; maxSmsPerMonth:number; isActive:boolean; createdAt:string };
 type Form = { name:string; description:string; price:string; discountPercent:string; isTrial:boolean; durationDays:string; maxBranches:string; maxUsers:string; maxSmsPerMonth:string; isActive:boolean };
@@ -66,9 +66,18 @@ export default function PlansPage() {
    <div className="tenant-heading"><div className="tenant-title-icon"><CreditCard size={22}/></div><div><h1>پلن‌های اشتراک</h1><p>ایجاد و مدیریت پلن‌های قابل فروش به کسب‌وکارها</p></div><button className="tenant-primary" onClick={openCreate}><Plus size={17}/> پلن جدید</button></div>
    <div className="tenant-toolbar"><label className="tenant-search">وضعیت پلن <select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">همه</option><option value="active">فعال</option><option value="inactive">غیرفعال</option></select></label><button className="tenant-refresh" onClick={()=>{if(token)void loadPlans(token,status)}} disabled={loading}><RefreshCw size={16}/> بروزرسانی</button><span className="tenant-count">{number(plans.length)} پلن</span></div>
    {error&&<div className="tenant-error" role="alert">{error}</div>}{notice&&<div className="tenant-success" role="status">{notice}</div>}
-   <section className="tenant-table-wrap">
+   <section className="tenant-table-wrap plans-desktop-table">
     {loading?<div className="tenant-state">در حال دریافت اطلاعات...</div>:plans.length===0?<div className="tenant-state"><CreditCard size={28}/><strong>پلنی ثبت نشده است</strong><span>برای شروع، یک پلن جدید ایجاد کنید.</span></div>:<table className="tenant-table"><thead><tr><th>نام پلن</th><th>قیمت</th><th>تخفیف</th><th>نوع</th><th>اعتبار</th><th>شعبه</th><th>کاربر</th><th>پیامک ماهانه</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{plans.map(plan=><tr key={plan.subscriptionPlanId}><td><strong>{plan.name}</strong><small>{plan.description||"بدون توضیحات"}</small></td><td>{plan.discountPercent>0?<><del>{money(plan.price)}</del><small>{money(plan.effectivePrice)}</small></>:money(plan.price)}</td><td>{plan.discountPercent>0?`${number(plan.discountPercent)}٪`:"—"}</td><td>{plan.isTrial?"آزمایشی":"عادی"}</td><td>{number(plan.durationDays)} روز</td><td>{number(plan.maxBranches)}</td><td>{number(plan.maxUsers)}</td><td>{number(plan.maxSmsPerMonth)}</td><td><span className={`tenant-status ${plan.isActive?"is-active":"is-suspended"}`}>{plan.isActive?"فعال":"غیرفعال"}</span></td><td><button className="tenant-refresh" onClick={()=>openEdit(plan)}>ویرایش</button></td></tr>)}</tbody></table>}
    </section>
+   <div className="plans-mobile-list">
+    {loading?<div className="tenant-state">در حال دریافت اطلاعات...</div>:plans.length===0?<div className="tenant-state">پلنی ثبت نشده است.</div>:plans.map(plan=><article className="plans-mobile-card" key={plan.subscriptionPlanId}>
+      <div className="plans-mobile-card-head"><strong>{plan.name}</strong><span className={`tenant-status ${plan.isActive?"is-active":"is-suspended"}`}>{plan.isActive?"فعال":"غیرفعال"}</span></div>
+      {plan.description&&<p>{plan.description}</p>}
+      <div className="plans-mobile-price">{plan.discountPercent>0?<><del>{money(plan.price)}</del><strong>{money(plan.effectivePrice)}</strong><small>{number(plan.discountPercent)}٪ تخفیف</small></>:<strong>{money(plan.price)}</strong>}</div>
+      <div className="plans-mobile-specs"><span>مدت اعتبار <b>{number(plan.durationDays)} روز</b></span><span>شعبه <b>{number(plan.maxBranches)}</b></span><span>کاربر <b>{number(plan.maxUsers)}</b></span><span>پیامک ماهانه <b>{number(plan.maxSmsPerMonth)}</b></span><span>نوع <b>{plan.isTrial?"آزمایشی":"عادی"}</b></span></div>
+      <button className="tenant-refresh" onClick={()=>openEdit(plan)}><Pencil size={15}/> ویرایش پلن</button>
+    </article>)}
+   </div>
    <p className="tenant-note">غیرفعال‌کردن پلن، فروش جدید آن را متوقف می‌کند؛ اشتراک‌های فعال مشتریان قبلی در این مرحله تغییر نمی‌کنند.</p>
   </section>
   {showForm&&<div className="tenant-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false);}}><section className="tenant-modal" role="dialog" aria-modal="true" aria-labelledby="plan-form-title"><div className="tenant-modal-heading"><div><h2 id="plan-form-title">{editing?"ویرایش پلن":"ایجاد پلن جدید"}</h2><p>قیمت و محدودیت‌های پلن را مشخص کنید.</p></div><button aria-label="بستن" onClick={()=>setShowForm(false)}><X size={19}/></button></div><form onSubmit={save}>
