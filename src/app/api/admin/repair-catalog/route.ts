@@ -110,7 +110,7 @@ export async function PATCH(request: Request) {
         const updated=await tx.request().input("id",sql.Int,id).input("title",sql.NVarChar(160),name)
           .input("description",sql.NVarChar(500),description||null).input("category",sql.NVarChar(100),category||null)
           .input("code",sql.NVarChar(50),code||null).query(`UPDATE dbo.RepairFaults SET Title=@title,Description=@description,Category=@category,
-            Code=COALESCE(@code,Code),UpdatedAt=SYSUTCDATETIME() WHERE FaultId=@id; SELECT @@ROWCOUNT affected;`);
+            Code=COALESCE(@code,Code) WHERE FaultId=@id; SELECT @@ROWCOUNT affected;`);
         if(!Number(updated.recordset[0]?.affected)) throw new Error("NOT_FOUND");
         await tx.request().input("id",sql.Int,id).input("type",sql.Int,deviceTypeId).input("sort",sql.Int,sortOrder)
           .query(`IF EXISTS(SELECT 1 FROM dbo.RepairDeviceFaultTemplates WHERE DeviceTypeId=@type AND FaultId=@id)
