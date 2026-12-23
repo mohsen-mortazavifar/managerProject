@@ -36,7 +36,7 @@ export default function RepairCatalogPage(){
    if(!deviceTypeId&&data.types?.length)setDeviceTypeId(kind==="accessories"?"global":String(data.types.find((x:DeviceType)=>x.isActive)?.id??data.types[0].id));
   }catch(e){setError(e instanceof Error?e.message:"ارتباط با سرور برقرار نشد.")}
   finally{setLoading(false)}
- },[token,router,deviceTypeId]);
+ },[token,router,deviceTypeId,kind]);
  useEffect(()=>{void load()},[load]);
  const items=useMemo(()=>kind==="accessories"
   ? accessories.filter(x=>deviceTypeId==="global"?x.deviceTypeId===null:(x.deviceTypeId===null||x.deviceTypeId===Number(deviceTypeId)))
