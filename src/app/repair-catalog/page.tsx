@@ -33,10 +33,10 @@ export default function RepairCatalogPage(){
    if(response.status===401){sessionStorage.removeItem("repairMasterAccessToken");router.replace("/login");return}
    if(!response.ok)throw new Error(data.error||"دریافت کاتالوگ ناموفق بود.");
    setTypes(data.types||[]);setAccessories(data.accessories||[]);setFaults(data.faults||[]);
-   if(!deviceTypeId&&data.types?.length)setDeviceTypeId(kind==="accessories"?"global":String(data.types.find((x:DeviceType)=>x.isActive)?.id??data.types[0].id));
+   if(!deviceTypeId&&data.types?.length)setDeviceTypeId(String(data.types.find((x:DeviceType)=>x.isActive)?.id??data.types[0].id));
   }catch(e){setError(e instanceof Error?e.message:"ارتباط با سرور برقرار نشد.")}
   finally{setLoading(false)}
- },[token,router,deviceTypeId,kind]);
+ },[token,router,deviceTypeId]);
  useEffect(()=>{void load()},[load]);
  const items=useMemo(()=>kind==="accessories"
   ? accessories.filter(x=>deviceTypeId==="global"?x.deviceTypeId===null:(x.deviceTypeId===null||x.deviceTypeId===Number(deviceTypeId)))
