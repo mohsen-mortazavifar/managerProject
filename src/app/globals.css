@@ -437,3 +437,29 @@ a { color: inherit; text-decoration: none; }
 .tenant-sms-toggle.is-on { border-color: #b9e5d0; background: #f0fbf5; color: #18764b; }
 .tenant-sms-toggle.is-on .tenant-sms-track { background: #279d68; }
 .tenant-sms-toggle.is-on .tenant-sms-track > span { transform: translateX(-12px); }
+
+/* Mobile-first repair catalog management */
+.repair-catalog-toolbar{display:grid;grid-template-columns:minmax(180px,260px) 1fr auto;align-items:end;gap:12px;margin-bottom:16px}
+.repair-catalog-toolbar>label,.repair-catalog-form>label{display:grid;gap:7px;color:#566279;font-size:12px;font-weight:700}
+.repair-catalog-toolbar select,.repair-catalog-form input,.repair-catalog-form textarea{width:100%;min-width:0;min-height:42px;padding:10px 12px;border:1px solid #e3e8f0;border-radius:9px;background:#fff;color:#26334a;font:inherit}
+.repair-catalog-tabs{display:flex;gap:6px;min-width:0;padding:4px;border:1px solid #e7ebf2;border-radius:10px;background:#fff}
+.repair-catalog-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;flex:1;padding:7px 12px;border:0;border-radius:7px;background:transparent;color:#66738a;font-size:11px;font-weight:700;white-space:nowrap}
+.repair-catalog-tabs button.active{background:#e8f5f1;color:#14765d}
+.repair-catalog-add{min-height:42px;white-space:nowrap}
+.repair-catalog-context{display:flex;align-items:center;gap:10px;margin:12px 0;padding:12px 14px;border:1px solid #e7ebf2;border-radius:10px;background:#fff}
+.repair-catalog-context strong{color:#2d3a52;font-size:13px}.repair-catalog-context span{color:#8490a4;font-size:11px}.repair-catalog-context small{margin-right:auto;color:#8290a5;font-size:10px}
+.repair-catalog-list{display:grid;gap:9px}
+.repair-catalog-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 15px;border:1px solid #e7ebf2;border-radius:11px;background:#fff}
+.repair-catalog-item.inactive{opacity:.65}
+.repair-catalog-item-main{min-width:0;flex:1}.repair-catalog-item-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.repair-catalog-item-title strong{color:#2d3a52;font-size:13px}
+.repair-catalog-item-main>small{display:block;margin-top:5px;color:#8995a9;font-size:10px}.repair-catalog-item-main p{margin:6px 0 0;color:#6f7b90;font-size:11px;line-height:1.8;overflow-wrap:anywhere}
+.repair-catalog-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}.repair-catalog-actions button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:0 10px;border:1px solid #dfe7ef;border-radius:8px;background:#fff;color:#52627e;font-size:10px;font-weight:700}.repair-catalog-actions button.danger{border-color:#f2dddd;color:#a83d3d}
+.repair-catalog-form{display:grid;gap:14px;margin-top:18px}.repair-catalog-form textarea{resize:vertical;min-height:82px}
+@media(max-width:700px){
+ .tenant-topbar{min-height:60px;padding:0 12px;gap:8px}.tenant-brand{font-size:11px;gap:6px}.tenant-brand>span{width:30px;height:30px}.tenant-back,.tenant-logout,.tenant-refresh{min-height:34px;padding:0 8px;font-size:10px}
+ .tenant-content{padding:20px 12px}.tenant-heading{gap:9px;margin-bottom:18px;align-items:flex-start}.tenant-heading h1{font-size:17px;line-height:1.6}.tenant-heading p{font-size:10px;line-height:1.8}
+ .repair-catalog-toolbar{grid-template-columns:1fr 1fr;gap:9px}.repair-catalog-toolbar>label{grid-column:1/-1}.repair-catalog-tabs{grid-column:1/-1;order:2}.repair-catalog-add{grid-column:1/-1;order:3;width:100%}
+ .repair-catalog-context{flex-wrap:wrap;gap:5px 9px;padding:10px}.repair-catalog-context strong{font-size:12px}.repair-catalog-context span{flex-basis:100%;order:3}.repair-catalog-context small{margin-right:auto}
+ .repair-catalog-item{align-items:flex-start;flex-direction:column;gap:11px;padding:12px}.repair-catalog-actions{width:100%}.repair-catalog-actions button{flex:1;min-height:38px}
+ .tenant-modal-backdrop{align-items:end;padding:0}.tenant-modal{width:100%;max-height:88dvh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
+}
