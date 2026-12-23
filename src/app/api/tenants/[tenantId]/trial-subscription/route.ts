@@ -15,12 +15,12 @@ export async function POST(request: Request, context: Context) {
   if (!auth.ok) return auth.response;
 
   const { tenantId } = await context.params;
-  if (!/^[1-9]\\d{0,18}$/.test(tenantId)) return fail("شناسه کسب‌وکار معتبر نیست.", 400);
+  if (!/^[1-9]\d{0,18}$/.test(tenantId)) return fail("شناسه کسب‌وکار معتبر نیست.", 400);
 
   let body: unknown;
   try { body = await request.json(); } catch { return fail("بدنه درخواست معتبر نیست.", 400); }
   const planId = (body as { subscriptionPlanId?: unknown } | null)?.subscriptionPlanId;
-  if (typeof planId !== "string" || !/^[1-9]\\d{0,18}$/.test(planId))
+  if (typeof planId !== "string" || !/^[1-9]\d{0,18}$/.test(planId))
     return fail("شناسه پلن آزمایشی معتبر نیست.", 400);
 
   try {
@@ -41,9 +41,7 @@ export async function POST(request: Request, context: Context) {
           @SubscriptionId BIGINT,
           @TrialRequestId BIGINT,
           @StartAt DATETIME2(3),
-          @EndAt DATETIME2(3),
-          @ActiveEndsAt DATETIME2(3),
-          @SubscriptionStatus NVARCHAR(30);
+          @EndAt DATETIME2(3);
 
         SELECT @TenantStatus=Status
         FROM dbo.Tenants WITH (UPDLOCK,HOLDLOCK)
@@ -64,48 +62,17 @@ export async function POST(request: Request, context: Context) {
 
         IF EXISTS (
           SELECT 1 FROM dbo.Subscriptions WITH (UPDLOCK,HOLDLOCK)
-          WHERE TenantId=@tenantId AND Status=N'Reserved'
-        ) THROW 51204,'RESERVED_SUBSCRIPTION_EXISTS',1;
+          WHERE TenantId=@tenantId AND Status=N'Active'
+            AND StartsAt<=SYSUTCDATETIME() AND EndsAt>SYSUTCDATETIME()
+        ) THROW 51204,'ACTIVE_SUBSCRIPTION_EXISTS',1;
 
-        IF EXISTS (
-          SELECT 1 FROM dbo.Subscriptions s WITH (UPDLOCK,HOLDLOCK)
-          LEFT JOIN dbo.PaymentTransactions pt WITH (UPDLOCK,HOLDLOCK) ON pt.SubscriptionId=s.SubscriptionId
-          WHERE s.TenantId=@tenantId AND (
-            s.Status=N'PendingApproval' OR
-            (s.Status=N'PendingPayment' AND pt.Status=N'Pending' AND pt.Gateway=N'Manual')
-          )
-        ) THROW 51205,'PENDING_SUBSCRIPTION_EXISTS',1;
-
-        IF EXISTS (SELECT 1 FROM dbo.TenantTrialRequests WITH (UPDLOCK,HOLDLOCK) WHERE TenantId=@tenantId)
-          OR EXISTS (
-            SELECT 1 FROM dbo.Subscriptions s
-            INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId=s.SubscriptionPlanId
-            WHERE s.TenantId=@tenantId AND p.IsTrial=1
-          )
-          THROW 51206,'TRIAL_ALREADY_USED',1;
-
-        SELECT TOP(1) @ActiveEndsAt=EndsAt
-        FROM dbo.Subscriptions WITH (UPDLOCK,HOLDLOCK)
-        WHERE TenantId=@tenantId AND Status=N'Active' AND StartsAt<=SYSUTCDATETIME() AND EndsAt>SYSUTCDATETIME()
-        ORDER BY EndsAt DESC;
-
-        IF @ActiveEndsAt IS NULL
-        BEGIN
-          SET @StartAt=SYSUTCDATETIME();
-          SET @SubscriptionStatus=N'Active';
-        END
-        ELSE
-        BEGIN
-          SET @StartAt=@ActiveEndsAt;
-          SET @SubscriptionStatus=N'Reserved';
-        END;
-
+        SET @StartAt=SYSUTCDATETIME();
         SET @EndAt=DATEADD(day,@DurationDays,@StartAt);
 
         INSERT INTO dbo.Subscriptions
           (TenantId,SubscriptionPlanId,Status,StartsAt,EndsAt,PriceAtSubscription,CreatedAt,UpdatedAt)
         VALUES
-          (@tenantId,@planId,@SubscriptionStatus,@StartAt,@EndAt,0,SYSUTCDATETIME(),SYSUTCDATETIME());
+          (@tenantId,@planId,N'Active',@StartAt,@EndAt,0,SYSUTCDATETIME(),SYSUTCDATETIME());
 
         SET @SubscriptionId=SCOPE_IDENTITY();
 
@@ -116,14 +83,13 @@ export async function POST(request: Request, context: Context) {
 
         SET @TrialRequestId=SCOPE_IDENTITY();
 
-        IF @SubscriptionStatus=N'Active'
-          UPDATE dbo.Tenants SET PlanMaxUsers=@PlanMaxUsers,UpdatedAt=SYSUTCDATETIME()
-          WHERE TenantId=@tenantId AND PlanMaxUsers<>@PlanMaxUsers;
+        UPDATE dbo.Tenants SET PlanMaxUsers=@PlanMaxUsers,UpdatedAt=SYSUTCDATETIME()
+        WHERE TenantId=@tenantId AND PlanMaxUsers<>@PlanMaxUsers;
 
         COMMIT TRANSACTION;
 
         SELECT @SubscriptionId AS SubscriptionId,@TrialRequestId AS TrialRequestId,
-          @SubscriptionStatus AS Status,@StartAt AS StartsAt,@EndAt AS EndsAt,@PlanName AS PlanName;
+          N'Active' AS Status,@StartAt AS StartsAt,@EndAt AS EndsAt,@PlanName AS PlanName;
       `);
 
     const row = result.recordset[0];
@@ -143,9 +109,7 @@ export async function POST(request: Request, context: Context) {
     if (error.number === 51201) return fail("کسب‌وکار پیدا نشد.", 404);
     if (error.number === 51202) return fail("برای کسب‌وکار معلق امکان اختصاص پلن وجود ندارد.", 409);
     if (error.number === 51203) return fail("پلن آزمایشی فعال و معتبری با این شناسه پیدا نشد.", 409);
-    if (error.number === 51204) return fail("این کسب‌وکار از قبل یک اشتراک رزرو دارد.", 409);
-    if (error.number === 51205) return fail("برای این کسب‌وکار یک سفارش یا درخواست اشتراک باز وجود دارد. ابتدا آن را تعیین تکلیف کنید.", 409);
-    if (error.number === 51206) return fail("این کسب‌وکار قبلاً درخواست یا اشتراک آزمایشی داشته است.", 409);
+    if (error.number === 51204) return fail("این کسب‌وکار در حال حاضر اشتراک فعال دارد و امکان اختصاص پلن آزمایشی وجود ندارد.", 409);
     return fail("اختصاص پلن آزمایشی انجام نشد. ساختار دیتابیس و Migrationهای اشتراک را بررسی کنید.", 503);
   }
 }
