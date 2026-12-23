@@ -487,3 +487,13 @@ a { color: inherit; text-decoration: none; }
  .subscription-orders-mobile{display:grid;gap:9px}.subscription-orders-desktop{display:none}
  .tenant-topbar{position:sticky;top:0;z-index:20}
 }
+
+/* Mobile plan management cards */
+.plans-mobile-list{display:none}
+.plans-mobile-card{display:grid;gap:11px;padding:13px;border:1px solid #e7ebf2;border-radius:12px;background:#fff}
+.plans-mobile-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.plans-mobile-card-head strong{font-size:13px;color:#2d3a52}
+.plans-mobile-card>p{margin:0;color:#7f8ba0;font-size:10px;line-height:1.8}
+.plans-mobile-price{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.plans-mobile-price strong{color:#14765d;font-size:15px}.plans-mobile-price del,.plans-mobile-price small{color:#929caf;font-size:10px}
+.plans-mobile-specs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;border-radius:9px;background:#f8fafc}.plans-mobile-specs span{display:flex;justify-content:space-between;gap:6px;color:#8590a3;font-size:10px}.plans-mobile-specs b{color:#4b5870;font-weight:700}
+.plans-mobile-card>.tenant-refresh{width:100%;min-height:37px}
+@media(max-width:700px){.plans-desktop-table{display:none}.plans-mobile-list{display:grid;gap:9px}.tenant-toolbar{flex-wrap:wrap}.tenant-toolbar .tenant-count{margin-right:auto}.tenant-heading>.tenant-primary{min-height:36px;padding:0 10px;font-size:10px}}
