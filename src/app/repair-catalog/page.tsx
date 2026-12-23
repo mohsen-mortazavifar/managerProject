@@ -66,7 +66,7 @@ export default function RepairCatalogPage(){
    <section className="repair-catalog-toolbar">
     <label>{kind==="accessories"?"دامنه متعلقات":"نوع دستگاه"}<select value={deviceTypeId} onChange={e=>setDeviceTypeId(e.target.value)}>{kind==="accessories"&&<option value="global">عمومی (تمام دستگاه‌ها)</option>}{types.filter(x=>x.isActive).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
     <div className="repair-catalog-tabs" role="tablist" aria-label="نوع کاتالوگ">
-     <button type="button" className={kind==="accessories"?"active":""} onClick={()=>setKind("accessories")><Package size={16}/> متعلقات همراه</button>
+     <button type="button" className={kind==="accessories"?"active":""} onClick={()=>setKind("accessories")}><Package size={16}/> متعلقات همراه</button>
      <button type="button" className={kind==="faults"?"active":""} onClick={()=>{setKind("faults");if(deviceTypeId==="global")setDeviceTypeId(String(types.find(x=>x.isActive)?.id??""));}}><Wrench size={16}/> ایرادات دستگاه</button>
     </div>
     <button className="tenant-primary repair-catalog-add" onClick={openCreate} disabled={!deviceTypeId||(kind==="faults"&&deviceTypeId==="global")}><Plus size={17}/> افزودن مورد</button>
