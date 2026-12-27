@@ -69,6 +69,9 @@ export async function POST(request: Request) {
         SELECT TenantId, IsOwner FROM dbo.TenantUsers
         WHERE UserId=@userId AND IsActive=1;
       `);
+      if (memberships.recordset.length === 0)
+        throw new Error("TENANT_ACTIVE_MEMBERSHIP_NOT_FOUND");
+
       const userName = String(row.Mobile || mobile).trim();
       const displayName = String(row.FullName || row.Mobile || mobile).trim();
       for (const membership of memberships.recordset) {
