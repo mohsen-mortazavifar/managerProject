@@ -283,6 +283,158 @@ export async function setTenantSecurityUserActive(
   }
 }
 
+/** Ensures an owner has a tenant-local Repair account after the Master password is set.
+ * Existing mapped accounts keep their roles and activation state. A unique unlinked legacy
+ * account may be attached; otherwise a new Administrator account is created.
+ */
+export async function ensureTenantSecurityOwnerPassword(
+  tenantId: string | number | bigint,
+  masterUserId: string | number | bigint,
+  userName: string,
+  displayName: string,
+  passwordHash: string,
+): Promise<void> {
+  const normalizedUserName = userName.trim();
+  const normalizedDisplayName = displayName.trim();
+  if (!normalizedUserName || normalizedUserName.length > 100 ||
+      !normalizedDisplayName || normalizedDisplayName.length > 150) {
+    throw new Error("TENANT_USER_FIELDS_INVALID");
+  }
+  if (!passwordHash || passwordHash.length > 300) {
+    throw new Error("TENANT_USER_PASSWORD_HASH_REQUIRED");
+  }
+
+  const pool = await getTenantPool(tenantId);
+  try {
+    await pool.request()
+      .input("masterUserId", sql.BigInt, masterUserId)
+      .input("userName", sql.NVarChar(100), normalizedUserName)
+      .input("displayName", sql.NVarChar(150), normalizedDisplayName)
+      .input("passwordHash", sql.NVarChar(300), passwordHash)
+      .query(`
+        SET XACT_ABORT ON;
+        BEGIN TRY
+          BEGIN TRANSACTION;
+
+          DECLARE @userId BIGINT;
+          DECLARE @unlinkedCount INT;
+          DECLARE @adminRoleId BIGINT;
+          DECLARE @mainBranchId BIGINT;
+
+          SELECT @userId = UserId
+          FROM security.Users WITH (UPDLOCK, HOLDLOCK)
+          WHERE MasterUserId = @masterUserId;
+
+          IF @userId IS NULL
+          BEGIN
+            SELECT @unlinkedCount = COUNT(*)
+            FROM security.Users WITH (UPDLOCK, HOLDLOCK)
+            WHERE UserName = @userName AND MasterUserId IS NULL;
+
+            IF @unlinkedCount > 1
+              THROW 51020, 'TENANT_OWNER_LEGACY_ACCOUNT_AMBIGUOUS', 1;
+
+            IF @unlinkedCount = 1
+            BEGIN
+              SELECT @userId = UserId
+              FROM security.Users WITH (UPDLOCK, HOLDLOCK)
+              WHERE UserName = @userName AND MasterUserId IS NULL;
+
+              IF EXISTS (
+                SELECT 1
+                FROM security.UserRoles ur
+                WHERE ur.UserId = @userId
+                  AND NOT EXISTS (
+                    SELECT 1 FROM security.UserRoles adminUr
+                    INNER JOIN security.Roles adminRole ON adminRole.RoleId = adminUr.RoleId
+                    WHERE adminUr.UserId = @userId AND adminRole.Name = N'Administrator'
+                  )
+              )
+                THROW 51021, 'TENANT_OWNER_LEGACY_ACCOUNT_ROLE_CONFLICT', 1;
+
+              UPDATE security.Users
+              SET MasterUserId = @masterUserId,
+                  DisplayName = @displayName,
+                  PasswordHash = @passwordHash,
+                  UpdatedAt = SYSUTCDATETIME()
+              WHERE UserId = @userId AND MasterUserId IS NULL;
+
+              IF @@ROWCOUNT <> 1
+                THROW 51022, 'TENANT_OWNER_LEGACY_ACCOUNT_LINK_FAILED', 1;
+
+              IF NOT EXISTS (
+                SELECT 1 FROM security.UserRoles ur
+                INNER JOIN security.Roles r ON r.RoleId = ur.RoleId
+                WHERE ur.UserId = @userId AND r.Name = N'Administrator'
+              )
+              BEGIN
+                SELECT @adminRoleId = RoleId
+                FROM security.Roles
+                WHERE Name = N'Administrator';
+                IF @adminRoleId IS NULL
+                  THROW 51023, 'TENANT_ADMINISTRATOR_ROLE_NOT_FOUND', 1;
+                INSERT INTO security.UserRoles (UserId, RoleId, CreatedAt)
+                VALUES (@userId, @adminRoleId, SYSUTCDATETIME());
+              END
+            END
+            ELSE
+            BEGIN
+              IF EXISTS (SELECT 1 FROM security.Users WITH (UPDLOCK, HOLDLOCK) WHERE UserName = @userName)
+                THROW 51024, 'TENANT_OWNER_USERNAME_ALREADY_LINKED', 1;
+
+              SELECT @adminRoleId = RoleId
+              FROM security.Roles
+              WHERE Name = N'Administrator';
+              IF @adminRoleId IS NULL
+                THROW 51023, 'TENANT_ADMINISTRATOR_ROLE_NOT_FOUND', 1;
+
+              INSERT INTO security.Users
+                (UserName, DisplayName, PasswordHash, IsActive, CreatedAt, UpdatedAt, MasterUserId)
+              VALUES
+                (@userName, @displayName, @passwordHash, 1, SYSUTCDATETIME(), SYSUTCDATETIME(), @masterUserId);
+              SET @userId = SCOPE_IDENTITY();
+
+              INSERT INTO security.UserRoles (UserId, RoleId, CreatedAt)
+              VALUES (@userId, @adminRoleId, SYSUTCDATETIME());
+            END
+          END
+          ELSE
+          BEGIN
+            UPDATE security.Users
+            SET PasswordHash = @passwordHash, UpdatedAt = SYSUTCDATETIME()
+            WHERE UserId = @userId;
+            IF @@ROWCOUNT <> 1
+              THROW 51025, 'TENANT_OWNER_PASSWORD_UPDATE_FAILED', 1;
+          END;
+
+          SELECT TOP (1) @mainBranchId = BranchId
+          FROM core.Branches WITH (UPDLOCK, HOLDLOCK)
+          WHERE IsMain = 1 AND IsActive = 1 AND DeletedAt IS NULL
+          ORDER BY BranchId;
+
+          IF @mainBranchId IS NULL
+            THROW 51026, 'TENANT_MAIN_BRANCH_NOT_FOUND', 1;
+
+          UPDATE core.BranchUsers
+          SET IsActive = 1
+          WHERE BranchId = @mainBranchId AND UserId = @userId;
+
+          IF @@ROWCOUNT = 0
+            INSERT INTO core.BranchUsers (BranchId, UserId, IsActive, AssignedAt)
+            VALUES (@mainBranchId, @userId, 1, SYSUTCDATETIME());
+
+          COMMIT TRANSACTION;
+        END TRY
+        BEGIN CATCH
+          IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+          THROW;
+        END CATCH;
+      `);
+  } finally {
+    await pool.close();
+  }
+}
+
 /** Updates only the mirrored password hash; membership, roles and activation remain untouched. */
 export async function updateTenantSecurityUserPasswordHash(
   tenantId: string | number | bigint,
