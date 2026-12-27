@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSqlPool, sql } from "@/lib/db";
 import { hashPassword, isPasswordPolicyValid } from "@/lib/auth/password";
+import { ensureTenantSecurityOwnerPassword } from "@/lib/tenant-security";
 import { requireAuth } from "@/lib/auth/guard";
 
 export const runtime = "nodejs";
@@ -62,16 +63,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "کسب‌وکار مالک پیدا نشد." }, { status: 409 });
     }
 
-    const { syncTenantSecurityUser } = await import("@/lib/tenant-security");
-    await syncTenantSecurityUser({
+    await ensureTenantSecurityOwnerPassword(
       tenantId,
-      masterUserId: auth.user.userId,
-      userName: String(row.Mobile || row.Email || `owner-${auth.user.userId}`).trim().slice(0, 100),
-      displayName: String(row.FullName || row.Mobile || row.Email || `owner-${auth.user.userId}`).trim().slice(0, 150),
+      auth.user.userId,
+      String(row.Mobile || row.Email || `owner-${auth.user.userId}`).trim().slice(0, 100),
+      String(row.FullName || row.Mobile || row.Email || `owner-${auth.user.userId}`).trim().slice(0, 150),
       passwordHash,
-      roleId: 1,
-      isActive: true,
-    });
+    );
 
     return NextResponse.json(
       { message: "رمز عبور تنظیم شد و حساب مالک در دیتابیس کسب‌وکار همگام شد." },
