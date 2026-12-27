@@ -451,6 +451,8 @@ export async function updateTenantSecurityUserPasswordHash(
         UPDATE security.Users
         SET PasswordHash = @passwordHash, UpdatedAt = SYSUTCDATETIME()
         WHERE MasterUserId = @masterUserId;
+        IF @@ROWCOUNT <> 1
+          THROW 51027, 'TENANT_USER_NOT_FOUND_OR_MAPPING_INVALID', 1;
       `);
   } finally {
     await pool.close();
