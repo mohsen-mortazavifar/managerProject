@@ -36,7 +36,11 @@ export async function GET(request: Request, context: { params: Promise<{ payment
       return NextResponse.json({ error: "فایل رسید پیدا نشد." }, { status: 404 });
     }
 
-    const safeName = String(row.ReceiptFileName || "receipt").replace(/["\\\r\n]/g, "_");
+    const safeName = String(row.ReceiptFileName || "receipt").replace(/[\u0000-\u001F\u007F"\\]/g, "_");
+    const asciiFileName = safeName.replace(/[^\x20-\x7E]/g, "_");
+    const encodedFileName = encodeURIComponent(safeName).replace(/[!'()*]/g, (char) =>
+      "%" + char.charCodeAt(0).toString(16).toUpperCase()
+    );
     const allowedContentTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
     const contentType = allowedContentTypes.includes(row.ReceiptContentType || "")
       ? row.ReceiptContentType!
@@ -45,7 +49,7 @@ export async function GET(request: Request, context: { params: Promise<{ payment
     return new NextResponse(new Uint8Array(row.ReceiptData), {
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": "inline; filename=\"" + safeName + "\"",
+        "Content-Disposition": "inline; filename=\"" + asciiFileName + "\"; filename*=UTF-8''" + encodedFileName,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
