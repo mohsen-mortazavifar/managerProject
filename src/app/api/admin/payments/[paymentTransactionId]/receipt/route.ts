@@ -20,11 +20,11 @@ export async function GET(request: Request, context: { params: Promise<{ payment
     const pool = await getSqlPool();
 
     failureStage = "query";
-    const result = await pool.request().input("paymentId", sql.BigInt, paymentTransactionId).query(\`
-      SELECT ReceiptData, ReceiptFileName, ReceiptContentType
-      FROM dbo.PaymentTransactions
-      WHERE PaymentTransactionId = @paymentId AND ReceiptData IS NOT NULL;
-    \`);
+    const result = await pool.request().input("paymentId", sql.BigInt, paymentTransactionId).query(
+      "SELECT ReceiptData, ReceiptFileName, ReceiptContentType " +
+      "FROM dbo.PaymentTransactions " +
+      "WHERE PaymentTransactionId = @paymentId AND ReceiptData IS NOT NULL;"
+    );
 
     const row = result.recordset[0] as {
       ReceiptData: Buffer;
@@ -45,7 +45,7 @@ export async function GET(request: Request, context: { params: Promise<{ payment
     return new NextResponse(new Uint8Array(row.ReceiptData), {
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": \`inline; filename="\${safeName}"\`,
+        "Content-Disposition": "inline; filename=\"" + safeName + "\"",
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
