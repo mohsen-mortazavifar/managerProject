@@ -10,7 +10,7 @@ export async function GET(request: Request, context: { params: Promise<{ payment
   if (!auth.ok) return auth.response;
 
   const { paymentTransactionId } = await context.params;
-  if (!/^[1-9]\\d{0,18}$/.test(paymentTransactionId)) {
+  if (!/^[1-9]\d{0,18}$/.test(paymentTransactionId)) {
     return NextResponse.json({ error: "شناسه پرداخت معتبر نیست." }, { status: 400 });
   }
 
@@ -20,11 +20,11 @@ export async function GET(request: Request, context: { params: Promise<{ payment
     const pool = await getSqlPool();
 
     failureStage = "query";
-    const result = await pool.request().input("paymentId", sql.BigInt, paymentTransactionId).query(`
+    const result = await pool.request().input("paymentId", sql.BigInt, paymentTransactionId).query(\`
       SELECT ReceiptData, ReceiptFileName, ReceiptContentType
       FROM dbo.PaymentTransactions
       WHERE PaymentTransactionId = @paymentId AND ReceiptData IS NOT NULL;
-    `);
+    \`);
 
     const row = result.recordset[0] as {
       ReceiptData: Buffer;
@@ -36,7 +36,7 @@ export async function GET(request: Request, context: { params: Promise<{ payment
       return NextResponse.json({ error: "فایل رسید پیدا نشد." }, { status: 404 });
     }
 
-    const safeName = String(row.ReceiptFileName || "receipt").replace(/["\\\\\\r\\n]/g, "_");
+    const safeName = String(row.ReceiptFileName || "receipt").replace(/["\\\r\n]/g, "_");
     const allowedContentTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
     const contentType = allowedContentTypes.includes(row.ReceiptContentType || "")
       ? row.ReceiptContentType!
@@ -45,7 +45,7 @@ export async function GET(request: Request, context: { params: Promise<{ payment
     return new NextResponse(new Uint8Array(row.ReceiptData), {
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": `inline; filename="${safeName}"`,
+        "Content-Disposition": \`inline; filename="\${safeName}"\`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
