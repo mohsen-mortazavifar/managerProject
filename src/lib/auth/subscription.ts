@@ -79,11 +79,13 @@ export async function getSubscriptionAccessForTenant(
         currentSub.Status AS CurrentStatus,
         currentSub.StartsAt AS CurrentStartsAt,
         currentSub.EndsAt AS CurrentEndsAt,
+        currentSub.MaxImagesPerPeriod AS CurrentMaxImagesPerPeriod,
         currentSub.PlanName AS CurrentPlanName,
         previousSub.SubscriptionId AS PreviousSubscriptionId,
         previousSub.Status AS PreviousStatus,
         previousSub.StartsAt AS PreviousStartsAt,
         previousSub.EndsAt AS PreviousEndsAt,
+        previousSub.MaxImagesPerPeriod AS PreviousMaxImagesPerPeriod,
         previousSub.PlanName AS PreviousPlanName,
         nextSub.SubscriptionId AS NextSubscriptionId,
         nextSub.StartsAt AS NextStartsAt,
@@ -126,7 +128,7 @@ export async function getSubscriptionAccessForTenant(
       ) currentSub
       OUTER APPLY (
         SELECT TOP (1)
-          s.SubscriptionId, s.Status, s.StartsAt, s.EndsAt, p.Name AS PlanName
+          s.SubscriptionId, s.Status, s.StartsAt, s.EndsAt, p.Name AS PlanName, p.MaxImagesPerPeriod
         FROM dbo.Subscriptions s
         INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId = s.SubscriptionPlanId
         WHERE s.TenantId = tenant.TenantId
