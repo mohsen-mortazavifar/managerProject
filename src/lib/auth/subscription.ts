@@ -15,6 +15,7 @@ export type SubscriptionAccessSnapshot = {
     startsAt: string;
     endsAt: string;
     planName: string | null;
+    maxImagesPerPeriod: number;
   } | null;
   nextSubscription: {
     subscriptionId: string;
@@ -31,11 +32,13 @@ type SubscriptionRow = {
   CurrentStartsAt: Date | string | null;
   CurrentEndsAt: Date | string | null;
   CurrentPlanName: string | null;
+  CurrentMaxImagesPerPeriod: number | null;
   PreviousSubscriptionId: string | number | null;
   PreviousStatus: string | null;
   PreviousStartsAt: Date | string | null;
   PreviousEndsAt: Date | string | null;
   PreviousPlanName: string | null;
+  PreviousMaxImagesPerPeriod: number | null;
   NextSubscriptionId: string | number | null;
   NextStartsAt: Date | string | null;
   NextEndsAt: Date | string | null;
@@ -89,7 +92,7 @@ export async function getSubscriptionAccessForTenant(
       FROM (SELECT @tenantId AS TenantId) tenant
       OUTER APPLY (
         SELECT TOP (1)
-          s.SubscriptionId, s.Status, s.StartsAt, s.EndsAt, p.Name AS PlanName
+          s.SubscriptionId, s.Status, s.StartsAt, s.EndsAt, p.Name AS PlanName, p.MaxImagesPerPeriod
         FROM dbo.Subscriptions s
         INNER JOIN dbo.SubscriptionPlans p ON p.SubscriptionPlanId = s.SubscriptionPlanId
         WHERE s.TenantId = tenant.TenantId
@@ -216,6 +219,7 @@ export async function getSubscriptionAccessForTenant(
   const subscriptionStartsAt = currentIsValid ? currentStartsAt : previousStartsAt;
   const subscriptionEndsAt = currentIsValid ? currentEndsAt : previousEndsAt;
   const subscriptionPlanName = currentIsValid ? row.CurrentPlanName : row.PreviousPlanName;
+  const subscriptionMaxImagesPerPeriod = Number((currentIsValid ? row.CurrentMaxImagesPerPeriod : row.PreviousMaxImagesPerPeriod) ?? 0);
 
   let validUntil: string | null;
   if (currentIsValid) {
@@ -240,6 +244,7 @@ export async function getSubscriptionAccessForTenant(
           startsAt: subscriptionStartsAt,
           endsAt: subscriptionEndsAt,
           planName: subscriptionPlanName == null ? null : String(subscriptionPlanName),
+          maxImagesPerPeriod: subscriptionMaxImagesPerPeriod,
         }
       : null,
     nextSubscription: row.NextSubscriptionId && nextStartsAt && nextEndsAt
